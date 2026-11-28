@@ -96,6 +96,21 @@
       "status": "beta",
       "added": "2026-11-23",
       "updated": "2026-11-23"
+    },
+    {
+      "id": "factorio-workbench",
+      "name": "Factorio Workbench",
+      "tagline": "Design tileable Factorio builds on a grid, watch them run, and see what they make per minute. Keeps a library and exports blueprint strings.",
+      "path": "apps/factorio-workbench/",
+      "action": "Design",
+      "icon": "🏭",
+      "color": "#E3A23A",
+      "category": "Games",
+      "tags": ["factorio", "blueprint", "simulator", "calculator", "belts", "space age", "factory"],
+      "platforms": ["desktop"],
+      "status": "beta",
+      "added": "2026-11-28",
+      "updated": "2026-11-28"
     }
   ]
 }
