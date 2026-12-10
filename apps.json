@@ -33,7 +33,7 @@
       "platforms": ["tv", "desktop"],
       "status": "beta",
       "added": "2026-09-11",
-      "updated": "2026-11-15",
+      "updated": "2026-12-10",
       "links": [
         { "label": "Preview", "href": "host/?dev" }
       ]
