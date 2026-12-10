@@ -40,8 +40,8 @@ host/data/data.json                    sample; overwritten at build time, never 
   includes the Canada sources), the share of local headlines (25, 50 or 75 %), and every source with an on/off switch.
 - **Stats**: 16 to choose from, up to 8 on at once. The TV shows them in the order listed.
 - **Display**: what stands in for the Earth, how much is on screen, and the theme. *On screen* is *Zen* (only the
-  Earth, nothing else), *Simple* (the default: the Earth centred, with the clock, the weather and the photo's
-  caption) or *Everything* (adds the stats column, headline cards, ticker and QR code). *Real photos* (the default) shows NASA's EPIC camera
+  Earth, nothing else), *Simple* (the Earth centred, with the clock, the weather and the photo's
+  caption) or *Everything* (the default: adds the stats column, the headlines, the ticker and the QR code). *Real photos* (the default) shows NASA's EPIC camera
   images; *Live globe* is the turning 3D globe with headline cards. Then the day-and-night theme (light between sunrise and sunset at home), always light, or always dark.
 
 How a change reaches the screen:
@@ -67,7 +67,15 @@ one from the archive as the full 2048 × 2048 PNG, the highest resolution NASA p
 first, then steps through that day's photos every 30 seconds, so the Earth turns once per cycle. Each photo is
 captioned with its capture time (UTC) and the spacecraft's distance. NASA publishes with a delay of a day or two,
 so "latest" is usually the day before yesterday. The view is always dark, because the photos are of Earth against
-black space. The headline cards and their leader lines belong to the globe and are hidden. `?view=epic|globe` in the receiver URL overrides the setting, like `?theme=`; so does `?detail=zen|simple|full`.
+black space. The headline cards and their leader lines belong to the globe and are hidden; with *Everything* on screen
+the photo moves between the stats and a news rail on the right, which lists four headlines and swaps one in about
+every 22 seconds, with the same source rotation and local share as the cards. If a photo's PNG and JPEG both fail,
+the screen moves on to the next one. `?view=epic|globe` in the receiver URL overrides the setting, like `?theme=`; so does `?detail=zen|simple|full`.
+
+## When the globe can't run
+
+The live globe needs WebGL and three.js (from jsDelivr, with unpkg as a second pinned source). If either is missing,
+the TV switches to the real photos on its own instead of going blank; the clock, weather, stats and news keep working.
 
 ## News sources and balance
 
