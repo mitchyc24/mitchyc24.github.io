@@ -4,6 +4,7 @@
   index.html  la page et l'écran de réglages
   style.css   l'habillage (thèmes nuit et neige)
   questions.js  la banque de 100 questions (la bonne réponse est toujours le premier choix)
+  culture.js  histoire, géographie, drapeaux, arts, sciences et argot (Gen Z et milléniaux)
   extras.js   énigmes en émojis, « Qui parmi nous… » et défis
   audio.js    musique et effets sonores synthétisés (aucun fichier audio)
   app.js      le jeu
@@ -14,7 +15,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Quiz de party de Noël 2026</title>
-<meta name="description" content="Un quiz de Noël en français, façon diaporama, à diffuser sur la télé : 100 questions sur l'année 2026 au Québec, à Gatineau et à Ottawa, des énigmes en émojis, des défis et des « Qui parmi nous… », avec musique, effets sonores et pointage par équipes.">
+<meta name="description" content="Un quiz de Noël en français, façon diaporama, à diffuser sur la télé : près de 200 questions sur l'année 2026 au Québec, à Gatineau et à Ottawa, la culture générale, les drapeaux et l'argot de la Gen Z et des milléniaux, des énigmes en émojis, des défis et des « Qui parmi nous… », avec musique, effets sonores et pointage par équipes.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#050f22">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -45,7 +46,7 @@
   <header class="hero">
     <div class="hero-tree" aria-hidden="true">🎄</div>
     <h1>Quiz de party <span class="l2">de Noël <b>2026</b></span></h1>
-    <p>100 questions sur l'année au Québec, à Gatineau et à Ottawa, des énigmes en émojis, des défis et des «&nbsp;Qui parmi nous…&nbsp;». Diffusez l'écran sur la télé, montez le son, et que la meilleure équipe gagne!</p>
+    <p>L'année 2026 au Québec, à Gatineau et à Ottawa, de la culture générale, des drapeaux, l'argot de la Gen Z et des milléniaux, des énigmes en émojis, des défis et des «&nbsp;Qui parmi nous…&nbsp;». Diffusez l'écran sur la télé, montez le son, et que la meilleure équipe gagne!</p>
   </header>
 
   <section class="card resume" id="resume" hidden>
@@ -79,6 +80,7 @@
 
   <section class="card">
     <h2><span class="n">2</span> Catégories</h2>
+    <div class="presets cat-groups" id="cat-groups" role="group" aria-label="Choisir un groupe de catégories"></div>
     <div class="cats" id="cats"></div>
     <p class="hint" id="materiel">🧰 Pour les défis, gardez sous la main : papier, crayons, tuques (pour bander les yeux), papier d'emballage et ruban adhésif.</p>
     <label class="switch"><input type="checkbox" id="thematic"><span class="tr"></span><span>Manches thématiques <small>une catégorie par manche, au lieu d'un mélange</small></span></label>
@@ -161,6 +163,7 @@
 <canvas id="fx" aria-hidden="true"></canvas>
 
 <script src="questions.js"></script>
+<script src="culture.js"></script>
 <script src="extras.js"></script>
 <script src="audio.js"></script>
 <script src="app.js"></script>

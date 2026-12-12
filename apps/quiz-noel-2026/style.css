@@ -406,6 +406,16 @@ html[data-theme="snow"] .w-count span.go { color: #14804a; }
 .portrait .d-title { font-size: 5.4em; } .portrait .d-desc { font-size: 2.4em; } .portrait .d-mat { font-size: 1.8em; }
 .portrait .redraw { position: static; margin-top: .8em; }
 
+/* Drapeaux */
+.q-flag { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8em; }
+.q-ask { font-size: 3.4em; font-weight: 900; line-height: 1.1; margin: 0; text-align: center; }
+.flag { flex: none; line-height: 0; border-radius: .5em; overflow: hidden; box-shadow: 0 0 0 .25em rgba(255, 255, 255, .9), 0 1em 2.4em rgba(0, 0, 0, .35); animation: popIn .6s .3s both; }
+html[data-theme="snow"] .flag { box-shadow: 0 0 0 .25em #fff, 0 0 0 .35em rgba(21, 49, 75, .2), 0 1em 2.4em rgba(21, 49, 75, .25); }
+.flag svg { display: block; height: 12.5em; width: auto; }
+.instant .flag { animation: none; }
+.mini-flag svg { display: inline-block; height: 1.05em; width: auto; vertical-align: -.15em; border-radius: 2px; box-shadow: 0 0 0 1px var(--card-b); }
+.cat-groups { margin-bottom: 10px; }
+
 /* Pointage */
 .s-scores .h-d, .s-final .h-d { font-size: 7em; margin-bottom: .3em; }
 .rows { width: 100%; max-width: 84em; display: flex; flex-direction: column; gap: 1.2em; }
@@ -461,6 +471,8 @@ html[data-theme="snow"] .panel .btn.danger { color: #b3261e; }
 .portrait .chip, .portrait .mini span { font-size: 1.6em; }
 .portrait .q-text.z1, .portrait .q-text.z2 { font-size: 3.3em; } .portrait .q-text.z3, .portrait .q-text.z4 { font-size: 2.7em; }
 .portrait .opts { grid-template-columns: 1fr; gap: 1em; }
+.portrait .q-ask { font-size: 2.8em; }
+.portrait .flag svg { height: 10em; max-width: 40em; }
 .portrait .opt { height: 5.6em; }
 .portrait .opts .txt { font-size: 2.1em !important; }
 .portrait .q-bottom { height: auto; min-height: 12em; }
