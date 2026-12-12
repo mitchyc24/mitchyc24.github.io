@@ -111,6 +111,21 @@
       "status": "beta",
       "added": "2026-11-28",
       "updated": "2026-11-28"
+    },
+    {
+      "id": "quiz-noel-2026",
+      "name": "Quiz de party de Noël 2026",
+      "tagline": "Un quiz de Noël en français à diffuser sur la télé, façon diaporama : 100 questions sur l'année 2026 au Québec, à Gatineau et à Ottawa, des énigmes en émojis, des défis et des « Qui parmi nous… ». Tire les équipes au hasard et tient le pointage.",
+      "path": "apps/quiz-noel-2026/",
+      "action": "Jouer",
+      "icon": "🎄",
+      "color": "#C62828",
+      "category": "Games",
+      "tags": ["noël", "noel", "christmas", "quiz", "trivia", "party", "français", "québec", "gatineau", "ottawa", "jeu"],
+      "platforms": ["tv", "desktop", "tablet", "phone"],
+      "status": "beta",
+      "added": "2026-12-12",
+      "updated": "2026-12-12"
     }
   ]
 }

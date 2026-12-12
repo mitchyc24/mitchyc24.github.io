@@ -1,0 +1,1024 @@
+/*
+  Quiz de party de Noël 2026 : le jeu.
+  Réglages (page d'accueil) → paquet de cartes → diapos (titre, équipes, manches, questions, pointage, finale).
+  L'animateur fait avancer les diapos et indique quelle équipe a répondu en premier; l'app tient le compte.
+*/
+(function () {
+  "use strict";
+
+  const APP_ID = "quiz-noel-2026";
+  const A = window.QuizAudio;
+  const CATS = window.QUIZ_CATEGORIES;
+  const QS = window.QUIZ_QUESTIONS;
+  const QBY = {}, CBY = {};
+  QS.forEach((q) => { QBY[q.id] = q; });
+  CATS.forEach((c) => { CBY[c.id] = c; });
+
+  /* ── Petits outils ── */
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  /* Échappe le HTML et pose les espaces insécables de la typographie française (avant : ; ! ? » et après «). */
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]).replace(/ ([:;!?»])/g, "\u00a0$1").replace(/« /g, "«\u00a0");
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const plural = (n, one, many) => n + " " + (n > 1 ? many || one + "s" : one);
+  function shuffle(list) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  const store = {
+    get(key, fallback) {
+      try { const v = localStorage.getItem(APP_ID + "." + key); return v == null ? fallback : JSON.parse(v); }
+      catch (e) { return fallback; }
+    },
+    set(key, value) { try { localStorage.setItem(APP_ID + "." + key, JSON.stringify(value)); } catch (e) { /* stockage plein ou bloqué */ } },
+    del(key) { try { localStorage.removeItem(APP_ID + "." + key); } catch (e) { /* idem */ } }
+  };
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  /* ── Réglages ── */
+  const TEAM_COLORS = ["#d6373c", "#1f9d5b", "#2f7fd1", "#e09a1f", "#9b59d0", "#17a2a2"];
+  const TEAM_EMOJI = ["🧝", "🦌", "⛄", "🧶", "🧤", "🔔"];
+  const TEAM_NAMES = ["Les Lutins", "Les Rennes", "Les Bonshommes de neige", "Les Tuques", "Les Mitaines", "Les Grelots"];
+  const PRESETS = [[3, 10], [5, 10], [4, 15], [5, 20], [10, 10]];
+  const TIMERS = [[0, "Aucune"], [15, "15 s"], [20, "20 s"], [30, "30 s"], [45, "45 s"], [60, "60 s"]];
+  const THEMES = [["auto", "Automatique"], ["night", "🌙 Nuit de Noël"], ["snow", "☀️ Matin de neige"]];
+  const DEFAULTS = {
+    rounds: 5, per: 10, catsOff: [], thematic: false,
+    scoring: true, players: "", teamCount: 2, teamNames: TEAM_NAMES.slice(),
+    timer: 30, double: true, music: 60, sfx: true, voice: true, theme: "auto",
+    avoidUsed: true, excluded: []
+  };
+  const S = Object.assign({}, DEFAULTS, store.get("settings", {}));
+  S.rounds = clamp(S.rounds | 0, 1, 10);
+  S.per = clamp(S.per | 0, 3, 25);
+  S.teamCount = clamp(S.teamCount | 0, 2, 6);
+  S.catsOff = (S.catsOff || []).filter((id) => CBY[id]);
+  S.excluded = (S.excluded || []).filter((id) => QBY[id]);
+  S.teamNames = TEAM_NAMES.map((d, i) => (S.teamNames && S.teamNames[i]) || d);
+  const saveS = () => store.set("settings", S);
+
+  let drawn = null;        // le tirage des équipes montré dans les réglages
+  let G = null;            // la partie en cours
+  let steps = [];
+
+  const setup = $("#setup"), stage = $("#stage"), wrap = $("#wrap"), slide = $("#slide"), overlay = $("#overlay");
+
+  /* ── Thème ── */
+  const lightMq = window.matchMedia("(prefers-color-scheme: light)");
+  function applyTheme() {
+    const t = S.theme === "auto" ? (lightMq.matches ? "snow" : "night") : S.theme;
+    document.documentElement.dataset.theme = t;
+    const meta = $('meta[name="theme-color"]');
+    if (meta) meta.content = t === "snow" ? "#bfdcf2" : "#050f22";
+    snow.recolor();
+  }
+  if (lightMq.addEventListener) lightMq.addEventListener("change", applyTheme);
+
+  /* ── Neige ── */
+  const snow = (function () {
+    const cv = $("#snow"), c = cv.getContext("2d");
+    let W = 0, H = 0, flakes = [], raf = 0, last = 0, color = "255,255,255";
+    function make(anywhere) {
+      const z = Math.random();
+      return { x: Math.random() * W, y: anywhere ? Math.random() * H : -8, r: 1 + z * 3, v: 16 + z * 44, s: Math.random() * 6.28, a: 0.3 + z * 0.6 };
+    }
+    function draw(dt) {
+      c.clearRect(0, 0, W, H);
+      for (const f of flakes) {
+        f.y += f.v * dt; f.s += dt; f.x += Math.sin(f.s) * 14 * dt;
+        if (f.y > H + 6) Object.assign(f, make(false));
+        c.beginPath(); c.fillStyle = "rgba(" + color + "," + f.a + ")";
+        c.arc(f.x, f.y, f.r, 0, 6.283); c.fill();
+      }
+    }
+    function frame(t) {
+      const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+      draw(dt); raf = requestAnimationFrame(frame);
+    }
+    function run() {
+      cancelAnimationFrame(raf); raf = 0;
+      if (document.hidden) return;
+      if (reducedMotion.matches) draw(0); else raf = requestAnimationFrame(frame);
+    }
+    function size() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      W = window.innerWidth; H = window.innerHeight;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = clamp(Math.round(W * H / 13000), 40, 150);
+      while (flakes.length < n) flakes.push(make(true));
+      flakes.length = n;
+      run();
+    }
+    document.addEventListener("visibilitychange", run);
+    return {
+      size,
+      recolor() { color = getComputedStyle(document.documentElement).getPropertyValue("--flake").trim() || color; if (reducedMotion.matches && W) draw(0); }
+    };
+  })();
+
+  /* ── Confettis ── */
+  const fx = (function () {
+    const cv = $("#fx"), c = cv.getContext("2d");
+    const COLORS = ["#d6373c", "#1f9d5b", "#f5c451", "#ffffff", "#2f7fd1"];
+    let W = 0, H = 0, parts = [], raf = 0, last = 0;
+    function size() { W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
+    function frame(t) {
+      const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+      const k = Math.max(W, H) / 1000;
+      c.clearRect(0, 0, W, H);
+      parts = parts.filter((p) => p.life > 0 && p.y < H + 40);
+      for (const p of parts) {
+        p.vy += 950 * k * dt; p.vx *= 1 - 0.9 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; p.life -= dt;
+        c.save(); c.translate(p.x, p.y); c.rotate(p.rot);
+        c.globalAlpha = Math.min(1, p.life * 1.5); c.fillStyle = p.c;
+        c.fillRect(-p.w / 2, -p.h / 2 * Math.cos(p.rot * 2), p.w, p.h * Math.cos(p.rot * 2));
+        c.restore();
+      }
+      raf = parts.length ? requestAnimationFrame(frame) : 0;
+      if (!raf) c.clearRect(0, 0, W, H);
+    }
+    function burst(n, o) {
+      if (reducedMotion.matches) return;
+      o = o || {};
+      const k = Math.max(W, H) / 1000, colors = o.colors || COLORS;
+      const x = o.x == null ? W / 2 : o.x, y = o.y == null ? H * 0.5 : o.y;
+      for (let i = 0; i < n; i++) {
+        const ang = -Math.PI / 2 + (Math.random() - 0.5) * (o.spread || Math.PI * 1.3);
+        const sp = (300 + Math.random() * 700) * k * (o.power || 1);
+        parts.push({
+          x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+          w: (7 + Math.random() * 8) * k, h: (5 + Math.random() * 6) * k,
+          rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 14, c: colors[i % colors.length], life: 2.2 + Math.random() * 1.4
+        });
+      }
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    }
+    return { size, burst, at(el, n, o) { const r = el.getBoundingClientRect(); burst(n, Object.assign({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, o)); } };
+  })();
+
+  /* ── Guirlande ── */
+  function buildLights() {
+    const colors = ["#ff4d4d", "#ffd24d", "#4dd17a", "#4da6ff", "#ff8ad1"];
+    const n = clamp(Math.round(window.innerWidth / 52), 9, 36);
+    let html = "";
+    for (let i = 0; i < n; i++) html += '<span class="bulb" style="--c:' + colors[i % colors.length] + ";--d:" + (-(i * 0.37) % 2.4).toFixed(2) + 's"></span>';
+    $("#lights").innerHTML = html;
+  }
+
+  /* ── Voix du père Noël ── */
+  let duckLevel = 1;
+  function setDuck(v) { duckLevel = v; A.duck(v); }
+  function frenchVoice() {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices().filter((v) => /^fr/i.test(v.lang));
+    return voices.find((v) => /fr[-_]CA/i.test(v.lang)) || voices[0] || null;
+  }
+  function say(text) {
+    const voice = S.voice && frenchVoice();
+    if (!voice) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.lang = voice.lang; u.pitch = 0.45; u.rate = 0.92; u.volume = 1;
+    A.duck(0.25);
+    u.onend = u.onerror = () => A.duck(duckLevel);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+  function hush() { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }
+  if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+
+  /* ═════════ Réglages ═════════ */
+  const pool = () => QS.filter((q) => !S.catsOff.includes(q.c) && !S.excluded.includes(q.id));
+  const parsePlayers = (text) => text.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).slice(0, 60);
+  const usedIds = () => store.get("used", []).filter((id) => QBY[id]);
+
+  function groupByCat(list, used) {
+    const by = {};
+    for (const c of CATS) {
+      const l = shuffle(list.filter((q) => q.c === c.id));
+      l.sort((a, b) => used.has(a.id) - used.has(b.id));   // les cartes jamais jouées d'abord
+      if (l.length) by[c.id] = l;
+    }
+    return by;
+  }
+  /* Répartit n cartes entre les catégories, au prorata de leur taille (plus fort reste). */
+  function quotas(by, n) {
+    const ids = Object.keys(by);
+    const total = ids.reduce((s, k) => s + by[k].length, 0);
+    n = Math.min(n, total);
+    const q = {}, rest = [];
+    let sum = 0;
+    for (const k of ids) {
+      const exact = total ? by[k].length * n / total : 0;
+      q[k] = Math.floor(exact); sum += q[k]; rest.push([exact - q[k], k]);
+    }
+    rest.sort((a, b) => b[0] - a[0]);
+    for (let i = 0; sum < n; i = (i + 1) % rest.length) {
+      const k = rest[i][1];
+      if (q[k] < by[k].length) { q[k]++; sum++; }
+    }
+    return q;
+  }
+  const kind = (q) => q.t || "quiz";
+
+  /* Ordre d'une manche : le moins possible de cartes « spéciales » de même genre côte à côte,
+     un défi en finale s'il y en a un, et jamais un « Qui parmi nous » (sans point) en dernier. */
+  function arrange(list) {
+    let best = list, bestCost = Infinity;
+    for (let n = 0; n < 14; n++) {
+      const cand = shuffle(list);
+      let cost = 0;
+      for (let i = 1; i < cand.length; i++) if (kind(cand[i]) !== "quiz" && kind(cand[i]) === kind(cand[i - 1])) cost++;
+      if (kind(cand[0]) === "defi") cost += 0.5;
+      if (cost < bestCost) { best = cand; bestCost = cost; }
+    }
+    const last = best.length - 1;
+    let swap = best.findIndex((q) => kind(q) === "defi");
+    if (swap < 0 && kind(best[last]) === "qui") swap = best.findIndex((q) => kind(q) !== "qui");
+    if (swap >= 0 && swap !== last) [best[swap], best[last]] = [best[last], best[swap]];
+    return best;
+  }
+  function buildDeck() {
+    const used = new Set(S.avoidUsed ? usedIds() : []);
+    const by = groupByCat(pool(), used);
+    const rounds = [];
+    if (S.thematic) {
+      const order = shuffle(Object.keys(by)), times = {};
+      for (let r = 0; r < S.rounds; r++) {
+        const avail = order.filter((k) => by[k].length);
+        if (!avail.length) break;
+        avail.sort((a, b) => (times[a] || 0) - (times[b] || 0) || (by[a].length >= S.per ? 0 : 1) - (by[b].length >= S.per ? 0 : 1));
+        const k = avail[0];
+        times[k] = (times[k] || 0) + 1;
+        const qs = by[k].splice(0, S.per);
+        while (qs.length < S.per) {              // catégorie trop petite : on complète avec les autres
+          const other = shuffle(Object.keys(by).filter((x) => by[x].length))[0];
+          if (!other) break;
+          qs.push(by[other].shift());
+        }
+        rounds.push({ cat: k, qs: arrange(qs) });
+      }
+    } else {
+      const q = quotas(by, S.rounds * S.per), picked = [];
+      for (const k of shuffle(Object.keys(by))) picked.push(...by[k].slice(0, q[k]));
+      const R = Math.min(S.rounds, Math.ceil(picked.length / S.per));
+      for (let r = 0; r < R; r++) rounds.push({ cat: null, qs: [] });
+      picked.forEach((item, i) => rounds[i % R].qs.push(item));   // distribuées comme des cartes : chaque manche a le même mélange
+      for (const rd of rounds) rd.qs = arrange(rd.qs);
+    }
+    for (const rd of rounds) rd.qs = rd.qs.map((q) => (q.o ? { id: q.id, perm: shuffle([0, 1, 2, 3]) } : { id: q.id }));
+    return rounds;
+  }
+
+  function renderSeg(el, options, value, onPick) {
+    el.innerHTML = options.map(([v, label]) =>
+      '<button type="button" role="radio" aria-checked="' + (v === value) + '" data-v="' + v + '">' + label + "</button>").join("");
+    el.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const opt = options.find(([v]) => String(v) === b.dataset.v);
+      $$("button", el).forEach((x) => x.setAttribute("aria-checked", x === b));
+      onPick(opt[0]);
+    };
+  }
+
+  function renderFormat() {
+    $("#presets").innerHTML = PRESETS.map(([r, p]) =>
+      '<button type="button" data-r="' + r + '" data-p="' + p + '" class="' + (S.rounds === r && S.per === p ? "on" : "") + '">' +
+      r + " × " + p + "<small>" + r * p + " questions</small></button>").join("");
+    $$(".stepper").forEach((st) => {
+      const key = st.dataset.key, min = +st.dataset.min, max = +st.dataset.max;
+      $("output", st).textContent = S[key];
+      $('[data-d="-1"]', st).disabled = S[key] <= min;
+      $('[data-d="1"]', st).disabled = S[key] >= max;
+    });
+    renderSummary();
+  }
+  function renderSummary() {
+    const list = pool(), want = S.rounds * S.per, n = Math.min(want, list.length);
+    const used = new Set(S.avoidUsed ? usedIds() : []);
+    const by = groupByCat(list, used), q = quotas(by, want);
+    let nQuiz = 0, secs = 0;
+    const extra = [];
+    for (const k of Object.keys(q)) {
+      const sample = by[k][0], t = kind(sample);
+      if (t === "quiz") { nQuiz += q[k]; secs += q[k] * ((S.timer || 20) + 35); }
+      else if (q[k]) {
+        secs += q[k] * (t === "emoji" ? (S.timer || 20) + 30 : t === "qui" ? 50 : 150);
+        extra.push(t === "emoji" ? plural(q[k], "énigme") : t === "qui" ? q[k] + " « Qui parmi nous »" : plural(q[k], "défi"));
+      }
+    }
+    const R = Math.min(S.rounds, Math.ceil(n / S.per)) || 0;
+    let html = plural(n, "question") + " en " + plural(R, "manche") + ", environ " + Math.max(5, Math.round(secs / 300) * 5) + " minutes.";
+    if (!S.thematic && extra.length && n) html += "<br><small>Le mélange : " + [nQuiz ? plural(nQuiz, "question") + " de quiz" : ""].concat(extra).filter(Boolean).join(", ") + ".</small>";
+    if (list.length < want) html += '<span class="warn">Les catégories choisies ne contiennent que ' + plural(list.length, "question") + " : la partie sera plus courte.</span>";
+    else {
+      const fresh = list.filter((x) => !used.has(x.id)).length;
+      if (S.avoidUsed && fresh < n) html += "<br><small>Il reste " + plural(fresh, "question") + " jamais " + (fresh > 1 ? "jouées" : "jouée") + " : quelques-unes reviendront.</small>";
+    }
+    $("#summary").innerHTML = html;
+    $("#start").disabled = !n;
+  }
+  function renderCats() {
+    $("#cats").innerHTML = CATS.map((c) => {
+      const count = QS.filter((q) => q.c === c.id && !S.excluded.includes(q.id)).length;
+      return '<label class="cat" style="--c:' + c.color + '"><input type="checkbox" data-cat="' + c.id + '"' + (S.catsOff.includes(c.id) ? "" : " checked") + ">" +
+        '<span class="box"><span class="ic">' + c.icon + '</span><span class="nm">' + esc(c.name) + '</span><span class="ct">' + count + "</span></span></label>";
+    }).join("");
+    $("#materiel").hidden = S.catsOff.includes("defi");
+  }
+  function renderTeams() {
+    $("#teams-zone").hidden = !S.scoring;
+    const names = parsePlayers(S.players), n = names.length, t = S.teamCount;
+    let msg;
+    if (!n) msg = "Aucun nom pour l'instant : les équipes porteront seulement leur nom.";
+    else if (n < t) msg = plural(n, "joueur") + " : il en faut au moins un par équipe.";
+    else {
+      const lo = Math.floor(n / t), hi = Math.ceil(n / t);
+      msg = plural(n, "joueur") + " → " + t + " équipes de " + (lo === hi ? lo : lo + " ou " + hi) + ".";
+    }
+    $("#players-count").textContent = msg;
+    $("#team-names").innerHTML = Array.from({ length: t }, (_, i) =>
+      '<label class="tn" style="--c:' + TEAM_COLORS[i] + '"><span class="dot">' + TEAM_EMOJI[i] + "</span>" +
+      '<input type="text" data-i="' + i + '" maxlength="26" value="' + esc(S.teamNames[i]) + '" aria-label="Nom de l\'équipe ' + (i + 1) + '"></label>').join("");
+    $("#draw").disabled = n < t;
+    $("#draw").textContent = drawn ? "🎲 Rebrasser les équipes" : "🎲 Former les équipes au hasard";
+    $("#draw-preview").innerHTML = !drawn ? "" : drawn.map((members, i) =>
+      '<div class="tcard" style="--c:' + TEAM_COLORS[i] + ";animation-delay:" + i * 0.08 + 's"><h3>' + TEAM_EMOJI[i] + " " + esc(S.teamNames[i] || TEAM_NAMES[i]) + "</h3><ul>" +
+      members.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>").join("");
+  }
+  function drawTeams(names, count) {
+    const teams = Array.from({ length: count }, () => []);
+    const off = Math.floor(Math.random() * count);
+    shuffle(names).forEach((name, i) => teams[(i + off) % count].push(name));
+    return teams;
+  }
+  function renderUsed() {
+    const n = usedIds().length;
+    $("#used-count").textContent = n ? plural(n, "question") + " déjà " + (n > 1 ? "jouées" : "jouée") + " sur cet appareil" : "aucune question jouée pour l'instant";
+    $("#used-reset").hidden = !n;
+  }
+  function bankText(q) {
+    const t = kind(q);
+    if (t === "emoji") return "<b>" + q.e + " <small>(" + q.k.toLowerCase() + ")</small></b><span>→ " + esc(q.a) + "</span>";
+    if (t === "qui") return "<b>Qui parmi nous " + esc(q.q) + "</b>";
+    if (t === "defi") return "<b>" + esc(q.q) + (q.s ? " <small>(" + q.s + " s)</small>" : "") + "</b><span>" + esc(q.d) + (q.m ? " Matériel : " + esc(q.m) + "." : "") + "</span>";
+    return "<b>" + esc(q.q) + "</b><span>→ " + esc(q.o[0]) + "</span>";
+  }
+  function renderBank() {
+    const used = new Set(usedIds());
+    $("#bank-list").innerHTML = CATS.map((c) => {
+      const list = QS.filter((q) => q.c === c.id);
+      return "<h3>" + c.icon + " " + esc(c.name) + " <small>(" + list.length + ")</small></h3>" + list.map((q) => {
+        const off = S.excluded.includes(q.id);
+        return '<label class="bq' + (off ? " off" : "") + '"><input type="checkbox" data-id="' + q.id + '"' + (off ? "" : " checked") + ">" +
+          '<span class="t">' + bankText(q) + "</span>" + (used.has(q.id) ? '<span class="used">jouée</span>' : "") + "</label>";
+      }).join("");
+    }).join("");
+  }
+  function refreshResume() {
+    const saved = store.get("game", null);
+    const ok = saved && saved.v === 1 && !saved.done && saved.pos > 0 && saved.rounds.every((rd) => rd.qs.every((e) => QBY[e.id]));
+    $("#resume").hidden = !ok;
+    if (!ok) return;
+    const st = stepsOf(saved)[saved.pos] || {};
+    let where = st.r != null ? "manche " + (st.r + 1) + (st.i != null ? ", question " + (st.i + 1) : "") : "au début";
+    if (st.t === "final") where = "à la finale";
+    const sc = scoresOf(saved);
+    $("#resume-text").textContent = "Vous en étiez à : " + where + "." + (saved.teams.length ? " " + saved.teams.map((t, i) => t.name + " " + sc[i]).join(" · ") : "");
+  }
+
+  function initSetup() {
+    renderFormat(); renderCats(); renderTeams(); renderUsed(); refreshResume();
+    $("#thematic").checked = S.thematic; $("#scoring").checked = S.scoring; $("#double").checked = S.double;
+    $("#sfx").checked = S.sfx; $("#voice").checked = S.voice; $("#avoidUsed").checked = S.avoidUsed;
+    $("#players").value = S.players;
+    $("#music").value = S.music;
+    const musicLabel = () => { $("#music-val").textContent = S.music ? S.music + " %" : "coupée"; };
+    musicLabel();
+
+    $("#presets").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      S.rounds = +b.dataset.r; S.per = +b.dataset.p; saveS(); renderFormat();
+    });
+    setup.addEventListener("click", (e) => {
+      const b = e.target.closest(".stepper button"); if (!b) return;
+      const st = b.closest(".stepper"), key = st.dataset.key;
+      S[key] = clamp(S[key] + +b.dataset.d, +st.dataset.min, +st.dataset.max);
+      if (key === "teamCount") { drawn = null; renderTeams(); }
+      saveS(); renderFormat();
+    });
+    $("#cats").addEventListener("change", (e) => {
+      const id = e.target.dataset.cat; if (!id) return;
+      if (e.target.checked) S.catsOff = S.catsOff.filter((x) => x !== id);
+      else if (S.catsOff.length >= CATS.length - 1) { e.target.checked = true; return; }   // il en faut au moins une
+      else S.catsOff.push(id);
+      $("#materiel").hidden = S.catsOff.includes("defi");
+      saveS(); renderSummary();
+    });
+    const toggle = (id, key, after) => $(id).addEventListener("change", (e) => { S[key] = e.target.checked; saveS(); if (after) after(); });
+    toggle("#thematic", "thematic", renderSummary);
+    toggle("#scoring", "scoring", renderTeams);
+    toggle("#double", "double");
+    toggle("#sfx", "sfx", () => { A.setSfx(S.sfx); A.play("ding"); });
+    toggle("#voice", "voice", () => { if (S.voice) say("Ho! Ho! Ho! Joyeux Noël!"); else hush(); });
+    toggle("#avoidUsed", "avoidUsed", renderSummary);
+
+    $("#players").addEventListener("input", (e) => { S.players = e.target.value; drawn = null; saveS(); renderTeams(); });
+    $("#team-names").addEventListener("input", (e) => {
+      const i = e.target.dataset.i; if (i == null) return;
+      S.teamNames[i] = e.target.value; saveS();
+      const h = $$("#draw-preview h3")[i]; if (h) h.textContent = TEAM_EMOJI[i] + " " + (e.target.value.trim() || TEAM_NAMES[i]);
+    });
+    $("#draw").addEventListener("click", () => {
+      drawn = drawTeams(parsePlayers(S.players), S.teamCount);
+      A.setSfx(S.sfx); A.play("jingle");
+      renderTeams();
+    });
+
+    renderSeg($("#timer"), TIMERS, S.timer, (v) => { S.timer = v; saveS(); renderSummary(); });
+    renderSeg($("#theme"), THEMES, S.theme, (v) => { S.theme = v; saveS(); applyTheme(); });
+    $("#music").addEventListener("input", (e) => { S.music = +e.target.value; saveS(); musicLabel(); A.setMusicVolume(S.music / 100); });
+    $("#music-test").addEventListener("click", (e) => {
+      if (A.musicPlaying) { A.stopMusic(); e.currentTarget.textContent = "▶ Écouter"; }
+      else { A.setMusicVolume(S.music / 100); A.startMusic(); e.currentTarget.textContent = "⏸ Arrêter"; }
+    });
+
+    $("#used-reset").addEventListener("click", () => { store.del("used"); renderUsed(); renderSummary(); if ($("#bank").open) renderBank(); });
+    $("#bank").addEventListener("toggle", (e) => { if (e.target.open) renderBank(); });
+    $("#bank-list").addEventListener("change", (e) => {
+      const id = e.target.dataset.id; if (!id) return;
+      S.excluded = S.excluded.filter((x) => x !== id);
+      if (!e.target.checked) S.excluded.push(id);
+      e.target.closest(".bq").classList.toggle("off", !e.target.checked);
+      saveS(); renderCats(); renderSummary();
+    });
+
+    $("#start").addEventListener("click", startGame);
+    $("#resume-go").addEventListener("click", () => { G = store.get("game", null); if (G) enterStage(); });
+    $("#resume-drop").addEventListener("click", () => { store.del("game"); refreshResume(); });
+  }
+  /* ═════════ Partie ═════════ */
+  function startGame() {
+    const rounds = buildDeck();
+    if (!rounds.length) return;
+    let teams = [];
+    if (S.scoring) {
+      const names = parsePlayers(S.players);
+      const members = drawn && drawn.length === S.teamCount ? drawn : names.length >= S.teamCount ? drawTeams(names, S.teamCount) : null;
+      teams = Array.from({ length: S.teamCount }, (_, i) => ({
+        name: (S.teamNames[i] || "").trim() || TEAM_NAMES[i], color: TEAM_COLORS[i], emoji: TEAM_EMOJI[i], members: members ? members[i] : []
+      }));
+    }
+    G = { v: 1, timer: S.timer, double: S.double, teams, rounds, pos: 0, revealed: {}, awards: {}, adjust: teams.map(() => 0), seenTeams: false, done: false };
+    enterStage();
+  }
+
+  function stepsOf(g) {
+    const list = [{ t: "title" }];
+    if (g.teams.some((t) => t.members.length)) list.push({ t: "teams" });
+    g.rounds.forEach((rd, r) => {
+      list.push({ t: "round", r });
+      rd.qs.forEach((_, i) => list.push({ t: "q", r, i }));
+      if (g.teams.length && r < g.rounds.length - 1) list.push({ t: "scores", r });
+    });
+    list.push({ t: "final" });
+    return list;
+  }
+  function pointsOf(g, r, i) {
+    const rd = g.rounds[r], q = QBY[rd.qs[i].id], t = kind(q);
+    const base = t === "qui" ? 0 : t === "defi" ? 2 : 1;
+    return g.double && i === rd.qs.length - 1 && rd.qs.length > 1 ? base * 2 : base;
+  }
+  function scoresOf(g) {
+    const s = g.adjust.slice();
+    for (const key of Object.keys(g.awards)) {
+      const t = g.awards[key];
+      if (t >= 0 && t < s.length) { const [r, i] = key.split("-").map(Number); s[t] += pointsOf(g, r, i); }
+    }
+    return s;
+  }
+  const scores = () => scoresOf(G);
+  const cur = () => steps[G.pos];
+  const saveG = () => store.set("game", G);
+  function markUsed(id) {
+    const u = store.get("used", []);
+    if (!u.includes(id)) { u.push(id); store.set("used", u); }
+  }
+
+  /* Minuteries de la diapo courante : tout est annulé quand on change de diapo. */
+  let timers = [], ticker = 0, busy = false, optsDone = true, chronoStarted = false, nagged = false;
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  function every(fn, ms) { timers.push(setInterval(fn, ms)); }
+  function stopTimer() { clearInterval(ticker); ticker = 0; }
+  function clearTimers() { timers.forEach((id) => { clearTimeout(id); clearInterval(id); }); timers = []; stopTimer(); }
+
+  let wakeLock = null;
+  function keepAwake() {
+    if (!("wakeLock" in navigator) || stage.hidden) return;
+    navigator.wakeLock.request("screen").then((l) => { wakeLock = l; }).catch(() => {});
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) keepAwake(); });
+  function goFullscreen() {
+    const el = document.documentElement;
+    try { const p = (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refusé : tant pis */ }
+  }
+  function toggleFullscreen() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else goFullscreen();
+  }
+
+  function fit() {
+    if (stage.hidden) return;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    const portrait = w < h;
+    stage.classList.toggle("portrait", portrait);
+    const fs = portrait ? w / 46 : Math.min(w / 100, h / 56.25);
+    slide.style.fontSize = fs + "px";
+    slide.style.height = portrait ? h / fs + "em" : "";
+  }
+
+  function enterStage() {
+    steps = stepsOf(G);
+    G.pos = clamp(G.pos, 0, steps.length - 1);
+    setup.hidden = true; stage.hidden = false;
+    document.body.classList.add("playing");
+    $("#music-test").textContent = "▶ Écouter";
+    fit();
+    A.resume(); A.setSfx(S.sfx); A.setMusicVolume(S.music / 100);
+    if (S.music > 0) A.startMusic(A.indexOf("Vive le vent")); else A.stopMusic();
+    updateMusicButton();
+    goFullscreen(); keepAwake(); wake();
+    render(1);
+  }
+  function quit(finished) {
+    clearTimers(); hush(); A.stopMusic(); closeOverlay();
+    if (finished) { G.done = true; store.del("game"); } else saveG();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    stage.hidden = true; setup.hidden = false;
+    document.body.classList.remove("playing");
+    slide.innerHTML = "";
+    drawn = null;
+    renderTeams(); renderUsed(); renderSummary(); refreshResume();
+    window.scrollTo(0, 0);
+  }
+
+  /* ── Diapos ── */
+  function show(cls, html, dir) {
+    slide.innerHTML = '<div class="s s-' + cls + (dir < 0 ? " back" : "") + '">' + html + "</div>";
+    return slide.firstElementChild;
+  }
+  function render(dir) {
+    clearTimers(); hush();
+    busy = false; nagged = false; optsDone = true; chronoStarted = false;
+    const st = cur();
+    if (st.t === "title") slideTitle(dir);
+    else if (st.t === "teams") slideTeams(dir);
+    else if (st.t === "round") slideRound(st, dir);
+    else if (st.t === "q") slideQuestion(st, dir);
+    else if (st.t === "scores") slideScores(st, dir);
+    else slideFinal(dir);
+    updateBar(); saveG();
+  }
+
+  function slideTitle(dir) {
+    const n = G.rounds.reduce((s, rd) => s + rd.qs.length, 0);
+    const bits = [plural(G.rounds.length, "manche"), plural(n, "question")];
+    if (G.teams.length) bits.push(G.teams.length + " équipes");
+    show("title", '<div class="tree">🎄</div><h1 class="h-d"><span>Quiz de party</span><span>de Noël <b>2026</b></span></h1>' +
+      '<p class="sub">' + bits.join(" · ") + '</p><p class="tap">Espace ou → pour commencer</p>', dir);
+    setDuck(1);
+  }
+
+  function slideTeams(dir) {
+    const biggest = Math.max(...G.teams.map((t) => t.members.length));
+    const cls = (biggest > 6 ? " dense" : "") + (G.teams.length > 3 ? " many" : "");
+    const el = show("teams", '<h2 class="h-d">Les équipes</h2><div class="tcols' + cls + '">' + G.teams.map((t, i) =>
+      '<div class="tcol" style="--c:' + t.color + ";animation-delay:" + i * 0.15 + 's"><div class="th"><span class="em">' + t.emoji + "</span>" + esc(t.name) + "</div><ul>" +
+      t.members.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>").join("") + "</div>" +
+      (Object.keys(G.awards).length ? "" : '<button type="button" class="redraw">🎲 Rebrasser</button>'), dir);
+    setDuck(0.8);
+    const lists = $$("ul", el).map((ul) => $$("li", ul));
+    if (dir < 0 || G.seenTeams || reducedMotion.matches) { lists.flat().forEach((li) => li.classList.add("in")); return; }
+    let n = 0;
+    A.play("drumroll", 0.8);
+    for (let row = 0; row < biggest; row++) for (const list of lists) {
+      const li = list[row]; if (!li) continue;
+      const k = n++;
+      later(() => { li.classList.add("in"); A.play("pop", k % 8); }, 900 + k * 420);
+    }
+    later(() => { G.seenTeams = true; saveG(); A.play("tada"); fx.burst(120); }, 900 + n * 420 + 200);
+  }
+  function redraw() {
+    const all = shuffle(G.teams.flatMap((t) => t.members));
+    const teams = drawTeams(all, G.teams.length);
+    G.teams.forEach((t, i) => { t.members = teams[i]; });
+    G.seenTeams = false;
+    render(1);
+  }
+
+  function slideRound(st, dir) {
+    const rd = G.rounds[st.r], cat = rd.cat && CBY[rd.cat], R = G.rounds.length, n = rd.qs.length;
+    const lastRound = R > 1 && st.r === R - 1;
+    const theme = cat ? cat.icon + " " + esc(cat.name) : lastRound ? "La grande finale" : st.r === 0 ? "C'est parti!" : "Pot-pourri des Fêtes";
+    show("round", '<div class="sleigh">🦌🦌🦌🛷</div><div class="kick">Manche</div><div class="orn"><span>' + (st.r + 1) + '</span></div>' +
+      '<h2 class="theme">' + theme + '</h2><p class="sub">' + plural(n, "question") +
+      (G.double && G.teams.length && n > 1 ? " · <b>la dernière compte double!</b>" : "") + "</p>", dir);
+    setDuck(1);
+    if (dir > 0) {
+      A.play("jingle");
+      later(() => say("Ho! Ho! Ho! " + (lastRound ? "Dernière manche!" : "Manche " + (st.r + 1) + "!") + (cat ? " " + cat.name.replace("…", "") + "." : "")), 500);
+    }
+  }
+
+  const ASK = { Pays: "Quel <b>pays</b> se cache derrière ces émojis?", Film: "Quel <b>film</b> se cache derrière ces émojis?", Expression: "Quelle <b>expression</b> se cache derrière ces émojis?" };
+  const AFTER_QUI = [
+    "La personne la plus pointée a 15 secondes pour se défendre!",
+    "L'élu ou l'élue nous doit une anecdote.",
+    "Les accusés ont le droit de protester. Ça ne changera rien."
+  ];
+  const RING = 276.46;   // circonférence de l'anneau de la minuterie (r = 44)
+
+  function qInfo(st) {
+    const rd = G.rounds[st.r], ent = rd.qs[st.i], q = QBY[ent.id];
+    return { rd, ent, q, type: kind(q), key: st.r + "-" + st.i, pts: pointsOf(G, st.r, st.i), cat: CBY[q.c] };
+  }
+  function miniScores() {
+    if (!G.teams.length || G.teams.length > 4) return "";
+    const sc = scores();
+    return '<div class="mini">' + G.teams.map((t, i) => '<span style="--c:' + t.color + '" data-t="' + i + '">' + t.emoji + " <b>" + sc[i] + "</b></span>").join("") + "</div>";
+  }
+
+  function slideQuestion(st, dir) {
+    const { rd, ent, q, type, key, pts, cat } = qInfo(st);
+    const rev = !!G.revealed[key];
+    const secs = type === "defi" ? q.s || 0 : type === "qui" ? 0 : G.timer;
+    const isLast = st.i === rd.qs.length - 1 && rd.qs.length > 1 && G.double;
+    let bonus = "";
+    if (G.teams.length) {
+      if (pts === 0) bonus = '<span class="chip">Pour le plaisir, sans point</span>';
+      else if (type === "defi") bonus = '<span class="chip bonus">★ ' + (isLast ? "Défi double : " : "Défi : ") + pts + " points</span>";
+      else if (isLast) bonus = '<span class="chip bonus">★ Compte double</span>';
+    }
+    let html = '<div class="q-top"><span class="chip cat" style="--c:' + cat.color + '">' + cat.icon + " " + esc(cat.name) + "</span>" +
+      '<span class="chip num">' + (G.rounds.length > 1 ? "Manche " + (st.r + 1) + " · " : "") + (st.i + 1) + " / " + rd.qs.length + "</span>" + bonus +
+      '<span class="grow"></span>' + miniScores() +
+      (secs ? '<div class="timer"><svg viewBox="0 0 100 100"><circle class="tb" cx="50" cy="50" r="44"/><circle class="tf" cx="50" cy="50" r="44" stroke-dasharray="' + RING + '" stroke-dashoffset="0"/></svg><b>' + secs + "</b></div>" : "") + "</div>";
+
+    if (type === "quiz") {
+      const len = q.q.length, longest = Math.max(...q.o.map((o) => o.length));
+      html += '<h2 class="q-text ' + (len <= 60 ? "z1" : len <= 110 ? "z2" : len <= 160 ? "z3" : "z4") + '">' + esc(q.q) + "</h2>" +
+        '<div class="opts ' + (longest <= 26 ? "t1" : longest <= 44 ? "t2" : "t3") + '">' + ent.perm.map((src, k) =>
+          '<div class="opt o' + k + (src === 0 ? " good" : " bad") + '"><span class="ltr">' + "ABCD"[k] + '</span><span class="txt">' + esc(q.o[src]) + '</span><span class="mark">' + (src === 0 ? "✔" : "") + "</span></div>").join("") + "</div>";
+    } else if (type === "emoji") {
+      const count = Array.from(q.e.replace(/[\uFE0F\u200D]/g, "")).length;
+      html += '<div class="zone e-zone"><p class="e-ask">' + ASK[q.k] + '</p><div class="e-str ' + (count <= 3 ? "n3" : count === 4 ? "n4" : "n5") + '">' + q.e + "</div>" +
+        '<div class="e-ans"><span>' + esc(q.a) + "</span></div></div>";
+    } else if (type === "qui") {
+      html += '<div class="zone w-zone"><p class="w-kick">👉 Qui parmi nous…</p><h2 class="w-text ' + (q.q.length > 62 ? "long" : "") + '">…' + esc(q.q) + '</h2><div class="w-count"></div></div>';
+    } else {
+      html += '<div class="zone d-zone"><p class="d-kick">🎯 Défi!</p><h2 class="d-title h-d">' + esc(q.q) + '</h2><p class="d-desc">' + esc(q.d) + "</p>" +
+        (q.m ? '<p class="d-mat">🧰 Matériel : ' + esc(q.m) + "</p>" : "") +
+        (q.s ? '<button type="button" class="chrono">⏱ Lancer le chrono · ' + q.s + " s</button>" : "") + "</div>";
+    }
+    html += '<div class="q-bottom"></div>';
+
+    const el = show("q k-" + type + (rev ? " revealed instant" : dir < 0 ? " instant" : ""), html, dir);
+    setDuck(0.45);
+    fillBottom();
+    if (rev || dir < 0) return;
+
+    A.play("whoosh");
+    if (type === "quiz") {
+      optsDone = false;
+      $$(".opt", el).forEach((o, k) => later(() => { o.classList.add("in"); A.play("pop", k); }, 1000 + k * 550));
+      later(finishOpts, 1000 + 3 * 550 + 500);
+    } else if (type === "emoji") {
+      later(() => A.play("pop", 3), 450);
+      later(() => startTimer(secs), 1200);
+    }
+  }
+  function finishOpts() {
+    if (optsDone) return;
+    optsDone = true;
+    $$(".opt", slide).forEach((o) => o.classList.add("in"));
+    startTimer(G.timer);
+  }
+  function startTimer(secs) {
+    const el = $(".timer", slide);
+    stopTimer();
+    if (!el || !secs) return;
+    const ring = $(".tf", el), num = $("b", el);
+    let left = secs;
+    el.classList.remove("low", "over");
+    num.textContent = left;
+    ring.style.transition = "none"; ring.style.strokeDashoffset = 0; ring.getBoundingClientRect(); ring.style.transition = "";
+    ring.style.strokeDashoffset = RING / secs;
+    ticker = setInterval(() => {
+      left--;
+      ring.style.strokeDashoffset = Math.min(RING, RING * (secs - left + 1) / secs);
+      if (left <= 0) {
+        stopTimer();
+        el.classList.remove("low"); el.classList.add("over"); num.textContent = "⏰";
+        A.play("timeup");
+        const b = $(".q-bottom", slide);
+        if (b && !b.firstChild) b.innerHTML = '<p class="wait">Temps écoulé!</p>';
+        return;
+      }
+      num.textContent = left;
+      if (left <= 5) { el.classList.add("low"); A.play("urgent"); } else A.play("tick", left % 2);
+    }, 1000);
+  }
+  function startChrono() {
+    const st = cur(); if (st.t !== "q") return;
+    const { q, type, key } = qInfo(st);
+    if (type !== "defi" || !q.s || G.revealed[key]) return;
+    chronoStarted = true;
+    const b = $(".q-bottom", slide); if (b) b.innerHTML = "";
+    const btn = $(".chrono", slide); if (btn) btn.textContent = "↺ Relancer le chrono";
+    A.play("whoosh"); A.play("ding");
+    startTimer(q.s);
+    updateBar();
+  }
+
+  function fillBottom() {
+    const st = cur(), { q, type, key, pts } = qInfo(st);
+    const b = $(".q-bottom", slide);
+    if (!G.revealed[key]) {
+      b.innerHTML = type === "qui" ? '<p class="wait">À trois, tout le monde pointe quelqu\'un du doigt!</p>' : "";
+      return;
+    }
+    let html = "";
+    if (type === "qui") html += '<div class="fact">' + AFTER_QUI[(st.r * 7 + st.i) % AFTER_QUI.length] + "</div>";
+    else if (q.x) html += '<div class="fact">' + esc(q.x) + "</div>";
+    if (G.teams.length && pts > 0) {
+      const a = G.awards[key];
+      html += '<div class="award' + (a !== undefined ? " chosen" : "") + (G.teams.length > 2 ? " many" : "") + (G.teams.length > 4 ? " lots" : "") + '"><span class="ask">' + (type === "defi" ? "Qui remporte le défi?" : "Qui a répondu en premier?") + '</span><div class="tbs">' +
+        G.teams.map((t, i) => '<button type="button" class="team-btn' + (a === i ? " on" : "") + '" data-t="' + i + '" style="--c:' + t.color + '"><kbd>' + (i + 1) + '</kbd><span class="nm">' + t.emoji + " " + esc(t.name) + "</span></button>").join("") +
+        '<button type="button" class="team-btn none' + (a === -1 ? " on" : "") + '" data-t="-1"><kbd>0</kbd><span class="nm">Personne</span></button></div></div>';
+    }
+    b.innerHTML = html;
+  }
+
+  function reveal() {
+    const st = cur(), { q, type, key } = qInfo(st);
+    const el = slide.firstElementChild;
+    if (busy || G.revealed[key]) return;
+    stopTimer();
+    const done = (party) => {
+      busy = false;
+      G.revealed[key] = true; markUsed(q.id);
+      el.classList.remove("suspense"); el.classList.add("revealed");
+      fillBottom(); updateBar(); saveG();
+      if (party) { A.play("tada"); fx.burst(150, { y: window.innerHeight * 0.62 }); }
+    };
+    if (type === "defi") { done(false); A.play("ding"); return; }
+    busy = true;
+    if (type === "qui") {
+      const box = $(".w-count", el);
+      $(".q-bottom", el).innerHTML = "";
+      ["3", "2", "1", "Pointez! 👉"].forEach((txt, n) => later(() => {
+        box.innerHTML = '<span class="' + (n === 3 ? "go" : "") + '">' + txt + "</span>";
+        if (n < 3) A.play("urgent"); else { A.play("tada"); done(false); }
+      }, n * 800));
+      updateBar();
+      return;
+    }
+    el.classList.add("suspense");
+    A.duck(0.2); A.play("drumroll", 0.9);
+    later(() => { A.duck(duckLevel); done(true); }, 950);
+  }
+
+  function award(t) {
+    const st = cur(); if (st.t !== "q") return;
+    const { key, pts } = qInfo(st);
+    if (!G.revealed[key] || !G.teams.length || pts === 0 || t >= G.teams.length) return;
+    const before = scores();
+    if (G.awards[key] === t) { delete G.awards[key]; A.play("undo"); }
+    else {
+      G.awards[key] = t;
+      A.play(t >= 0 ? "ding" : "click");
+      const btn = $('.team-btn[data-t="' + t + '"]', slide);
+      if (t >= 0 && btn) fx.at(btn, 50, { colors: [G.teams[t].color, "#ffffff", "#f5c451"], power: 0.7 });
+    }
+    const a = G.awards[key], row = $(".award", slide);
+    if (row) {
+      row.classList.toggle("chosen", a !== undefined);
+      $$(".team-btn", row).forEach((b) => b.classList.toggle("on", +b.dataset.t === a));
+    }
+    const after = scores();
+    $$(".mini span", slide).forEach((sp) => {
+      const i = +sp.dataset.t;
+      $("b", sp).textContent = after[i];
+      if (after[i] !== before[i]) { sp.classList.remove("bump"); sp.getBoundingClientRect(); sp.classList.add("bump"); }
+    });
+    nagged = false;
+    saveG();
+  }
+
+  function countUp(el, to, ms) {
+    if (!to || reducedMotion.matches) { el.textContent = to; return; }
+    const t0 = performance.now();
+    every(() => { const k = Math.min(1, (performance.now() - t0) / ms); el.textContent = Math.round(to * k); }, 50);
+    later(() => { el.textContent = to; }, ms + 80);
+  }
+  function slideScores(st, dir) {
+    const sc = scores(), order = G.teams.map((_, i) => i).sort((a, b) => sc[b] - sc[a]);
+    const top = sc[order[0]], max = Math.max(1, top), tied = order.filter((i) => sc[i] === top).length > 1;
+    const el = show("scores", '<h2 class="h-d">Pointage après la manche ' + (st.r + 1) + '</h2><div class="rows' + (G.teams.length > 3 ? " many" : "") + '">' +
+      order.map((i, n) => {
+        const t = G.teams[i];
+        return '<div class="srow' + (sc[i] === top && top > 0 ? " lead" : "") + '" style="--c:' + t.color + ";animation-delay:" + n * 0.12 + 's"><div class="who">' + esc(t.name) +
+          "<small>" + esc(t.members.join(", ")) + '</small></div><div class="track"><div class="fill" data-w="' + sc[i] / max * 100 + '"><span>' + t.emoji + '</span></div></div><div class="pts" data-n="' + sc[i] + '">0</div></div>';
+      }).join("") + '</div><p class="sub">' + (top === 0 ? "Tout reste à jouer!" : tied ? "Égalité en tête!" : esc(G.teams[order[0]].name) + " en tête!") + "</p>", dir);
+    setDuck(1);
+    if (dir > 0) A.play("jingle");
+    later(() => {
+      $$(".fill", el).forEach((f) => { f.style.width = f.dataset.w + "%"; });
+      $$(".pts", el).forEach((p) => countUp(p, +p.dataset.n, 1300));
+    }, 350);
+  }
+
+  function slideFinal(dir) {
+    setDuck(1);
+    const finale = () => {
+      busy = false;
+      let html;
+      if (!G.teams.length) {
+        html = '<div class="cup">🎄</div><h2 class="win">Joyeux Noël!</h2><p class="who">Merci d\'avoir joué.</p><p class="bye">Et bonne année 2027! 🥂</p>';
+      } else {
+        const sc = scores(), top = Math.max(...sc);
+        const winners = G.teams.filter((_, i) => sc[i] === top), others = G.teams.map((t, i) => [t, sc[i]]).filter((x) => x[1] !== top).sort((a, b) => b[1] - a[1]);
+        const names = winners.map((t) => esc(t.name));
+        const members = winners.flatMap((t) => t.members);
+        html = '<div class="cup">🏆</div><p class="sub kick">' + (winners.length > 1 ? "Égalité!" : "Victoire!") + '</p><h2 class="win' + (winners.length > 1 ? " tie" : "") + '">' +
+          (names.length > 1 ? names.slice(0, -1).join(", ") + " et " + names[names.length - 1] : names[0]) + '</h2><p class="who">' +
+          (members.length ? esc(members.join(", ")) + " · " : "") + plural(top, "point") + "</p>" +
+          (others.length ? '<div class="rest">' + others.map(([t, s]) => '<span style="--c:' + t.color + '">' + t.emoji + " " + esc(t.name) + " · " + s + "</span>").join("") + "</div>" : "") +
+          '<p class="bye">Joyeux Noël et bonne année 2027! 🎄</p>';
+      }
+      show("final", html, 1);
+      A.play("fanfare");
+      fx.burst(220);
+      every(() => fx.burst(70, { x: Math.random() * window.innerWidth, y: window.innerHeight * (0.25 + Math.random() * 0.3), power: 0.8 }), 1100);
+      G.done = true; saveG(); updateBar();
+    };
+    if (dir < 0 || G.done || !G.teams.length) { finale(); return; }
+    busy = true;
+    show("final", '<div class="cup">🥁</div><h2 class="h-d">Et la victoire va à…</h2>', dir);
+    A.duck(0.2); A.play("drumroll", 2.2);
+    later(() => { A.duck(1); finale(); }, 2300);
+  }
+
+  /* ── Navigation ── */
+  function nag() {
+    const ask = $(".award .ask", slide); if (!ask) return;
+    ask.classList.remove("nag"); ask.getBoundingClientRect(); ask.classList.add("nag");
+    A.play("urgent");
+  }
+  function next() {
+    if (busy) return;
+    const st = cur();
+    if (st.t === "q") {
+      const { q, type, key, pts } = qInfo(st);
+      if (!G.revealed[key]) {
+        if (type === "quiz" && !optsDone) { finishOpts(); return; }
+        if (type === "defi" && q.s && !chronoStarted) { startChrono(); return; }
+        reveal(); return;
+      }
+      if (G.teams.length && pts > 0 && G.awards[key] === undefined && !nagged) { nagged = true; nag(); return; }   // un rappel, puis on laisse passer
+    }
+    if (st.t === "final") { quit(true); return; }
+    G.pos++; render(1);
+  }
+  function prev() {
+    if (G.pos === 0) return;
+    G.pos--; render(-1);
+  }
+  function updateBar() {
+    const st = cur(), btn = $("#btn-next");
+    let label = "Suivant ▶";
+    if (st.t === "title") label = "Commencer ▶";
+    else if (st.t === "final") label = "Terminer 🎁";
+    else if (st.t === "q") {
+      const { q, type, key } = qInfo(st);
+      if (!G.revealed[key]) label = type === "qui" ? "3, 2, 1… 👉" : type === "defi" ? (q.s && !chronoStarted ? "Chrono ⏱" : "Gagnant 🏅") : "Révéler ✨";
+    }
+    btn.textContent = label;
+    $('[data-act="scores"]', stage).hidden = !G.teams.length;
+  }
+  function updateMusicButton() {
+    const b = $("#btn-music");
+    b.textContent = A.musicPlaying ? "🔊" : "🔇";
+    b.classList.toggle("off", !A.musicPlaying);
+  }
+  function toggleMusic() {
+    if (A.musicPlaying) A.stopMusic();
+    else { if (!S.music) { S.music = 50; saveS(); $("#music").value = 50; $("#music-val").textContent = "50 %"; } A.setMusicVolume(S.music / 100); A.startMusic(); A.duck(duckLevel); }
+    updateMusicButton();
+  }
+
+  /* ── Superpositions ── */
+  let overlayKind = null;
+  function closeOverlay() { overlay.hidden = true; overlay.innerHTML = ""; overlayKind = null; }
+  function openScores() {
+    if (!G.teams.length) return;
+    const sc = scores();
+    overlayKind = "scores";
+    overlay.innerHTML = '<div class="panel" role="dialog" aria-label="Pointage"><h2>Pointage</h2>' + G.teams.map((t, i) =>
+      '<div class="prow" style="--c:' + t.color + '"><span class="em">' + t.emoji + '</span><span class="nm">' + esc(t.name) + "<small>" + esc(t.members.join(", ")) + "</small></span>" +
+      '<button type="button" class="adj" data-t="' + i + '" data-d="-1" aria-label="Retirer un point">−</button><span class="pts">' + sc[i] + '</span>' +
+      '<button type="button" class="adj" data-t="' + i + '" data-d="1" aria-label="Ajouter un point">+</button></div>').join("") +
+      '<p class="note">Les boutons + et − corrigent le pointage à la main.</p><div class="foot"><button type="button" class="btn primary" data-do="close">Fermer</button></div></div>';
+    overlay.hidden = false;
+  }
+  function openMenu() {
+    overlayKind = "menu";
+    overlay.innerHTML = '<div class="panel" role="dialog" aria-label="Menu"><h2>Pause</h2><div class="menu">' +
+      '<button type="button" class="btn primary" data-do="close">Reprendre</button>' +
+      (G.teams.length ? '<button type="button" class="btn" data-do="scores">🏆 Pointage</button>' : "") +
+      '<button type="button" class="btn" data-do="music">' + (A.musicPlaying ? "🔇 Couper la musique" : "🔊 Remettre la musique") + "</button>" +
+      '<button type="button" class="btn" data-do="full">⛶ Plein écran</button>' +
+      '<button type="button" class="btn danger" data-do="quit">Quitter la partie</button></div>' +
+      '<p class="note">La partie est sauvegardée : vous pourrez la reprendre.</p></div>';
+    overlay.hidden = false;
+  }
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) { closeOverlay(); return; }
+    const adj = e.target.closest(".adj");
+    if (adj) {
+      const t = +adj.dataset.t, d = +adj.dataset.d;
+      if (scores()[t] + d < 0) return;
+      G.adjust[t] += d; saveG(); A.play(d > 0 ? "ding" : "undo");
+      $$(".prow .pts", overlay).forEach((p, i) => { p.textContent = scores()[i]; });
+      const sc = scores();
+      $$(".mini span", slide).forEach((sp) => { $("b", sp).textContent = sc[+sp.dataset.t]; });
+      return;
+    }
+    const b = e.target.closest("[data-do]"); if (!b) return;
+    const act = b.dataset.do;
+    if (act === "close") closeOverlay();
+    else if (act === "scores") openScores();
+    else if (act === "music") { toggleMusic(); closeOverlay(); }
+    else if (act === "full") { toggleFullscreen(); closeOverlay(); }
+    else if (act === "quit") quit(false);
+  });
+
+  /* ── Commandes ── */
+  let idleTimer = 0;
+  function wake() {
+    stage.classList.remove("idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => stage.classList.add("idle"), 3500);
+  }
+  stage.addEventListener("mousemove", wake);
+  stage.addEventListener("touchstart", wake, { passive: true });
+
+  $("#bar").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    b.blur();
+    const act = b.dataset.act;
+    if (act === "prev") prev();
+    else if (act === "next") next();
+    else if (act === "scores") openScores();
+    else if (act === "music") toggleMusic();
+    else if (act === "full") toggleFullscreen();
+    else if (act === "menu") openMenu();
+  });
+  slide.addEventListener("click", (e) => {
+    const tb = e.target.closest(".team-btn");
+    if (tb) { tb.blur(); award(+tb.dataset.t); return; }
+    const b = e.target.closest("button");
+    if (b) { b.blur(); if (b.classList.contains("chrono")) startChrono(); else if (b.classList.contains("redraw")) redraw(); return; }
+    if (cur().t !== "q" && cur().t !== "final") next();   // comme un diaporama : un clic fait avancer (sauf sur une question)
+  });
+  document.addEventListener("keydown", (e) => {
+    if (stage.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (overlayKind) {
+      if (k === "Escape" || (k.toLowerCase() === "p" && overlayKind === "scores")) { e.preventDefault(); closeOverlay(); }
+      return;
+    }
+    if (k === " " || k === "Enter" || k === "ArrowRight" || k === "PageDown") { e.preventDefault(); if (!e.repeat) next(); }
+    else if (k === "ArrowLeft" || k === "PageUp" || k === "Backspace") { e.preventDefault(); if (!e.repeat) prev(); }
+    else if (/^[0-9]$/.test(k)) award(+k - 1);
+    else if (k.toLowerCase() === "p") openScores();
+    else if (k.toLowerCase() === "m") toggleMusic();
+    else if (k.toLowerCase() === "f") toggleFullscreen();
+    else if (k.toLowerCase() === "c") startChrono();
+    else if (k === "Escape") openMenu();
+  });
+
+  /* ── Départ ── */
+  let resizeTimer = 0;
+  function onResize() { snow.size(); fx.size(); fit(); clearTimeout(resizeTimer); resizeTimer = setTimeout(buildLights, 150); }
+  window.addEventListener("resize", onResize);
+  buildLights(); fx.size(); snow.size(); applyTheme();
+  initSetup();
+})();
