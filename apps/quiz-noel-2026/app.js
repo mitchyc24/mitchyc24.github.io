@@ -10,6 +10,7 @@
   const A = window.QuizAudio;
   const CATS = window.QUIZ_CATEGORIES;
   const QS = window.QUIZ_QUESTIONS;
+  const FLAGS = window.QUIZ_FLAGS || {};
   const QBY = {}, CBY = {};
   QS.forEach((q) => { QBY[q.id] = q; });
   CATS.forEach((c) => { CBY[c.id] = c; });
@@ -45,6 +46,13 @@
   const TEAM_EMOJI = ["🧝", "🦌", "⛄", "🧶", "🧤", "🔔"];
   const TEAM_NAMES = ["Les Lutins", "Les Rennes", "Les Bonshommes de neige", "Les Tuques", "Les Mitaines", "Les Grelots"];
   const PRESETS = [[3, 10], [5, 10], [4, 15], [5, 20], [10, 10]];
+  /* Raccourcis de catégories : un clic coche exactement ce groupe. */
+  const CAT_GROUPS = [
+    ["Tout", null],
+    ["📰 Québec 2026", ["pop", "actu", "region", "sport", "noel"]],
+    ["📚 Culture générale", ["histoire", "geo", "drapeaux", "art", "science", "noel"]],
+    ["🥳 Pour rire", ["genz", "mille", "emoji", "qui", "defi"]]
+  ];
   const TIMERS = [[0, "Aucune"], [15, "15 s"], [20, "20 s"], [30, "30 s"], [45, "45 s"], [60, "60 s"]];
   const THEMES = [["auto", "Automatique"], ["night", "🌙 Nuit de Noël"], ["snow", "☀️ Matin de neige"]];
   const DEFAULTS = {
@@ -330,7 +338,14 @@
       return '<label class="cat" style="--c:' + c.color + '"><input type="checkbox" data-cat="' + c.id + '"' + (S.catsOff.includes(c.id) ? "" : " checked") + ">" +
         '<span class="box"><span class="ic">' + c.icon + '</span><span class="nm">' + esc(c.name) + '</span><span class="ct">' + count + "</span></span></label>";
     }).join("");
+    renderCatGroups();
+  }
+  function renderCatGroups() {
     $("#materiel").hidden = S.catsOff.includes("defi");
+    $("#cat-groups").innerHTML = CAT_GROUPS.map(([label, ids], i) => {
+      const on = ids ? CATS.every((c) => ids.includes(c.id) !== S.catsOff.includes(c.id)) : !S.catsOff.length;
+      return '<button type="button" data-g="' + i + '" class="' + (on ? "on" : "") + '">' + label + "</button>";
+    }).join("");
   }
   function renderTeams() {
     $("#teams-zone").hidden = !S.scoring;
@@ -368,6 +383,7 @@
     if (t === "emoji") return "<b>" + q.e + " <small>(" + q.k.toLowerCase() + ")</small></b><span>→ " + esc(q.a) + "</span>";
     if (t === "qui") return "<b>Qui parmi nous " + esc(q.q) + "</b>";
     if (t === "defi") return "<b>" + esc(q.q) + (q.s ? " <small>(" + q.s + " s)</small>" : "") + "</b><span>" + esc(q.d) + (q.m ? " Matériel : " + esc(q.m) + "." : "") + "</span>";
+    if (q.f && FLAGS[q.f]) return '<b><span class="mini-flag">' + FLAGS[q.f] + "</span> " + esc(q.q) + "</b><span>→ " + esc(q.o[0]) + "</span>";
     return "<b>" + esc(q.q) + "</b><span>→ " + esc(q.o[0]) + "</span>";
   }
   function renderBank() {
@@ -418,8 +434,13 @@
       if (e.target.checked) S.catsOff = S.catsOff.filter((x) => x !== id);
       else if (S.catsOff.length >= CATS.length - 1) { e.target.checked = true; return; }   // il en faut au moins une
       else S.catsOff.push(id);
-      $("#materiel").hidden = S.catsOff.includes("defi");
-      saveS(); renderSummary();
+      saveS(); renderCatGroups(); renderSummary();
+    });
+    $("#cat-groups").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const ids = CAT_GROUPS[+b.dataset.g][1];
+      S.catsOff = ids ? CATS.map((c) => c.id).filter((id) => !ids.includes(id)) : [];
+      saveS(); renderCats(); renderSummary();
     });
     const toggle = (id, key, after) => $(id).addEventListener("change", (e) => { S[key] = e.target.checked; saveS(); if (after) after(); });
     toggle("#thematic", "thematic", renderSummary);
@@ -673,7 +694,8 @@
 
     if (type === "quiz") {
       const len = q.q.length, longest = Math.max(...q.o.map((o) => o.length));
-      html += '<h2 class="q-text ' + (len <= 60 ? "z1" : len <= 110 ? "z2" : len <= 160 ? "z3" : "z4") + '">' + esc(q.q) + "</h2>" +
+      html += (q.f && FLAGS[q.f] ? '<div class="q-flag"><h2 class="q-ask">' + esc(q.q) + '</h2><div class="flag">' + FLAGS[q.f] + "</div></div>"
+        : '<h2 class="q-text ' + (len <= 60 ? "z1" : len <= 110 ? "z2" : len <= 160 ? "z3" : "z4") + '">' + esc(q.q) + "</h2>") +
         '<div class="opts ' + (longest <= 26 ? "t1" : longest <= 44 ? "t2" : "t3") + '">' + ent.perm.map((src, k) =>
           '<div class="opt o' + k + (src === 0 ? " good" : " bad") + '"><span class="ltr">' + "ABCD"[k] + '</span><span class="txt">' + esc(q.o[src]) + '</span><span class="mark">' + (src === 0 ? "✔" : "") + "</span></div>").join("") + "</div>";
     } else if (type === "emoji") {
