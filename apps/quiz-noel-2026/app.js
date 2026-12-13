@@ -2,15 +2,20 @@
   Quiz de party de Noël 2026 : le jeu.
   Réglages (page d'accueil) → paquet de cartes → diapos (titre, équipes, manches, questions, pointage, finale).
   L'animateur fait avancer les diapos et indique quelle équipe a répondu en premier; l'app tient le compte.
+  Avec les téléphones (phones.js), la partie vit en ligne : chaque joueur répond sur son appareil, et n'importe
+  quel navigateur qui a le lien de l'animateur peut servir d'écran ou de télécommande.
 */
 (function () {
   "use strict";
 
   const APP_ID = "quiz-noel-2026";
   const A = window.QuizAudio;
+  const P = window.QuizPhones;
+  const PHONES_OK = !!(P && P.available);
   const CATS = window.QUIZ_CATEGORIES;
   const QS = window.QUIZ_QUESTIONS;
   const FLAGS = window.QUIZ_FLAGS || {};
+  const FLAG_CODES = window.QUIZ_FLAG_CODES || {};
   const QBY = {}, CBY = {};
   QS.forEach((q) => { QBY[q.id] = q; });
   CATS.forEach((c) => { CBY[c.id] = c; });
@@ -59,9 +64,10 @@
     rounds: 5, per: 10, catsOff: [], thematic: false,
     scoring: true, players: "", teamCount: 2, teamNames: TEAM_NAMES.slice(),
     timer: 30, double: true, music: 60, sfx: true, voice: true, theme: "auto",
-    avoidUsed: true, excluded: []
+    avoidUsed: true, excluded: [], phones: false
   };
   const S = Object.assign({}, DEFAULTS, store.get("settings", {}));
+  if (!PHONES_OK) S.phones = false;
   S.rounds = clamp(S.rounds | 0, 1, 10);
   S.per = clamp(S.per | 0, 3, 25);
   S.teamCount = clamp(S.teamCount | 0, 2, 6);
@@ -75,6 +81,21 @@
   let steps = [];
 
   const setup = $("#setup"), stage = $("#stage"), wrap = $("#wrap"), slide = $("#slide"), overlay = $("#overlay");
+
+  /* ── Drapeaux : l'image de flagcdn.com, ou le dessin de secours si elle ne se charge pas ── */
+  const hasFlag = (q) => !!(q.f && (FLAG_CODES[q.f] || FLAGS[q.f]));
+  const flagUrl = (key) => "https://flagcdn.com/" + FLAG_CODES[key] + ".svg";
+  const flagHtml = (key) => (FLAG_CODES[key] ? '<img class="flag-img" src="' + flagUrl(key) + '" data-f="' + key + '" alt="Drapeau" decoding="async">' : FLAGS[key] || "");
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (img && img.classList && img.classList.contains("flag-img") && FLAGS[img.dataset.f]) img.outerHTML = FLAGS[img.dataset.f];
+  }, true);
+  function preloadFlags(g) {
+    for (const rd of g.rounds) for (const ent of rd.qs) {
+      const q = QBY[ent.id];
+      if (q && q.f && FLAG_CODES[q.f]) new Image().src = flagUrl(q.f);
+    }
+  }
 
   /* ── Thème ── */
   const lightMq = window.matchMedia("(prefers-color-scheme: light)");
@@ -348,7 +369,10 @@
     }).join("");
   }
   function renderTeams() {
-    $("#teams-zone").hidden = !S.scoring;
+    $("#phones-row").hidden = !PHONES_OK;
+    $("#phones-hint").hidden = !S.phones;
+    $("#scoring-row").hidden = S.phones;
+    $("#teams-zone").hidden = !S.scoring || S.phones;
     const names = parsePlayers(S.players), n = names.length, t = S.teamCount;
     let msg;
     if (!n) msg = "Aucun nom pour l'instant : les équipes porteront seulement leur nom.";
@@ -383,7 +407,7 @@
     if (t === "emoji") return "<b>" + q.e + " <small>(" + q.k.toLowerCase() + ")</small></b><span>→ " + esc(q.a) + "</span>";
     if (t === "qui") return "<b>Qui parmi nous " + esc(q.q) + "</b>";
     if (t === "defi") return "<b>" + esc(q.q) + (q.s ? " <small>(" + q.s + " s)</small>" : "") + "</b><span>" + esc(q.d) + (q.m ? " Matériel : " + esc(q.m) + "." : "") + "</span>";
-    if (q.f && FLAGS[q.f]) return '<b><span class="mini-flag">' + FLAGS[q.f] + "</span> " + esc(q.q) + "</b><span>→ " + esc(q.o[0]) + "</span>";
+    if (hasFlag(q)) return '<b><span class="mini-flag">' + flagHtml(q.f) + "</span> " + esc(q.q) + "</b><span>→ " + esc(q.o[0]) + "</span>";
     return "<b>" + esc(q.q) + "</b><span>→ " + esc(q.o[0]) + "</span>";
   }
   function renderBank() {
@@ -399,19 +423,19 @@
   }
   function refreshResume() {
     const saved = store.get("game", null);
-    const ok = saved && saved.v === 1 && !saved.done && saved.pos > 0 && saved.rounds.every((rd) => rd.qs.every((e) => QBY[e.id]));
+    const ok = saved && saved.v === 1 && !saved.done && (saved.pos > 0 || saved.phones) && saved.rounds.every((rd) => rd.qs.every((e) => QBY[e.id]));
     $("#resume").hidden = !ok;
     if (!ok) return;
     const st = stepsOf(saved)[saved.pos] || {};
     let where = st.r != null ? "manche " + (st.r + 1) + (st.i != null ? ", question " + (st.i + 1) : "") : "au début";
     if (st.t === "final") where = "à la finale";
     const sc = scoresOf(saved);
-    $("#resume-text").textContent = "Vous en étiez à : " + where + "." + (saved.teams.length ? " " + saved.teams.map((t, i) => t.name + " " + sc[i]).join(" · ") : "");
+    $("#resume-text").textContent = (saved.phones ? "Partie en ligne " + saved.room + ". " : "") + "Vous en étiez à : " + where + "." + (saved.teams.length ? " " + saved.teams.map((t, i) => t.name + " " + sc[i]).join(" · ") : "");
   }
 
   function initSetup() {
     renderFormat(); renderCats(); renderTeams(); renderUsed(); refreshResume();
-    $("#thematic").checked = S.thematic; $("#scoring").checked = S.scoring; $("#double").checked = S.double;
+    $("#thematic").checked = S.thematic; $("#phones").checked = S.phones; $("#scoring").checked = S.scoring; $("#double").checked = S.double;
     $("#sfx").checked = S.sfx; $("#voice").checked = S.voice; $("#avoidUsed").checked = S.avoidUsed;
     $("#players").value = S.players;
     $("#music").value = S.music;
@@ -445,6 +469,7 @@
     const toggle = (id, key, after) => $(id).addEventListener("change", (e) => { S[key] = e.target.checked; saveS(); if (after) after(); });
     toggle("#thematic", "thematic", renderSummary);
     toggle("#scoring", "scoring", renderTeams);
+    toggle("#phones", "phones", renderTeams);
     toggle("#double", "double");
     toggle("#sfx", "sfx", () => { A.setSfx(S.sfx); A.play("ding"); });
     toggle("#voice", "voice", () => { if (S.voice) say("Ho! Ho! Ho! Joyeux Noël!"); else hush(); });
@@ -488,6 +513,12 @@
   function startGame() {
     const rounds = buildDeck();
     if (!rounds.length) return;
+    if (S.phones && PHONES_OK) {   // les joueurs arriveront par leur téléphone : chacun pour soi
+      G = { v: 1, timer: S.timer, double: S.double, teams: [], rounds, pos: 0, revealed: {}, awards: {}, adjust: [], seenTeams: false, done: false,
+        phones: true, room: P.newCode(), key: P.secret(16), answers: {}, locked: null, rev: 0 };
+      enterStage();
+      return;
+    }
     let teams = [];
     if (S.scoring) {
       const names = parsePlayers(S.players);
@@ -502,11 +533,12 @@
 
   function stepsOf(g) {
     const list = [{ t: "title" }];
+    if (g.phones) list.push({ t: "lobby" });
     if (g.teams.some((t) => t.members.length)) list.push({ t: "teams" });
     g.rounds.forEach((rd, r) => {
       list.push({ t: "round", r });
       rd.qs.forEach((_, i) => list.push({ t: "q", r, i }));
-      if (g.teams.length && r < g.rounds.length - 1) list.push({ t: "scores", r });
+      if ((g.teams.length || g.phones) && r < g.rounds.length - 1) list.push({ t: "scores", r });
     });
     list.push({ t: "final" });
     return list;
@@ -522,11 +554,23 @@
       const t = g.awards[key];
       if (t >= 0 && t < s.length) { const [r, i] = key.split("-").map(Number); s[t] += pointsOf(g, r, i); }
     }
+    if (g.phones && g.answers) {              // les réponses des téléphones : le point à chaque joueur qui a vu juste
+      const at = {};
+      g.teams.forEach((t, i) => { at[t.pid] = i; });
+      for (const key of Object.keys(g.answers)) {
+        if (!g.revealed[key]) continue;
+        const [r, i] = key.split("-").map(Number), ent = g.rounds[r] && g.rounds[r].qs[i];
+        if (!ent || !ent.perm) continue;
+        const pts = pointsOf(g, r, i), picks = g.answers[key];
+        for (const pid of Object.keys(picks)) if (at[pid] != null && ent.perm[picks[pid]] === 0) s[at[pid]] += pts;
+      }
+    }
     return s;
   }
   const scores = () => scoresOf(G);
   const cur = () => steps[G.pos];
-  const saveG = () => store.set("game", G);
+  const saveG = () => { store.set("game", G); if (G.phones) Net.push(); };
+  const scored = () => G.teams.length > 0 || !!G.phones;
   function markUsed(id) {
     const u = store.get("used", []);
     if (!u.includes(id)) { u.push(id); store.set("used", u); }
@@ -570,7 +614,8 @@
     setup.hidden = true; stage.hidden = false;
     document.body.classList.add("playing");
     $("#music-test").textContent = "▶ Écouter";
-    fit();
+    fit(); preloadFlags(G);
+    Net.start();
     A.resume(); A.setSfx(S.sfx); A.setMusicVolume(S.music / 100);
     if (S.music > 0) A.startMusic(A.indexOf("Vive le vent")); else A.stopMusic();
     updateMusicButton();
@@ -580,6 +625,7 @@
   function quit(finished) {
     clearTimers(); hush(); A.stopMusic(); closeOverlay();
     if (finished) { G.done = true; store.del("game"); } else saveG();
+    Net.stop();
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     stage.hidden = true; setup.hidden = false;
@@ -600,6 +646,7 @@
     busy = false; nagged = false; optsDone = true; chronoStarted = false;
     const st = cur();
     if (st.t === "title") slideTitle(dir);
+    else if (st.t === "lobby") slideLobby(dir);
     else if (st.t === "teams") slideTeams(dir);
     else if (st.t === "round") slideRound(st, dir);
     else if (st.t === "q") slideQuestion(st, dir);
@@ -615,6 +662,49 @@
     show("title", '<div class="tree">🎄</div><h1 class="h-d"><span>Quiz de party</span><span>de Noël <b>2026</b></span></h1>' +
       '<p class="sub">' + bits.join(" · ") + '</p><p class="tap">Espace ou → pour commencer</p>', dir);
     setDuck(1);
+  }
+
+  /* ── Téléphones : la salle d'attente ── */
+  const joinUrl = () => new URL("play.html", location.href).href.split(/[?#]/)[0] + "?r=" + G.room;
+  const hostUrl = () => location.href.split(/[?#]/)[0] + "?room=" + G.room + "#k=" + G.key;
+  const playerChip = (t, cls) => '<span class="pl' + (cls || "") + '" style="--c:' + t.color + '"><i>' + t.emoji + "</i>" + esc(t.name) + "</span>";
+  function slideLobby(dir) {
+    const url = joinUrl();
+    show("lobby", '<h2 class="h-d">À vos téléphones!</h2><div class="lob"><div class="lob-join"><div class="qr" id="lob-qr"></div>' +
+      '<p class="lob-code">Code <b>' + G.room + '</b></p><p class="lob-url">' + esc(url.replace(/^https?:\/\//, "")) + "</p></div>" +
+      '<div class="lob-who"><p class="lob-n"></p><div class="lob-grid"></div></div></div><p class="tap lob-tap"></p>', dir);
+    setDuck(1);
+    P.qr(url).then((svg) => { const el = $("#lob-qr"); if (el) el.innerHTML = svg; }).catch(() => {});
+    fillLobby();
+  }
+  function fillLobby(fresh) {
+    const grid = $(".lob-grid", slide); if (!grid) return;
+    const n = G.teams.length;
+    $(".lob-n", slide).textContent = n ? plural(n, "joueur") + (n > 1 ? " sont là" : " est là") : "En attente des joueurs…";
+    grid.className = "lob-grid" + (n > 24 ? " lots" : n > 12 ? " many" : "");
+    grid.innerHTML = G.teams.map((t) => playerChip(t, fresh && fresh.includes(t.pid) ? " new" : "")).join("");
+    $(".lob-tap", slide).textContent = Net.status === "error" ? "Connexion à la partie en ligne impossible… nouvel essai en cours"
+      : Net.status !== "open" ? "Ouverture de la salle…" : n ? "Espace ou → quand tout le monde est là" : "Scannez le code avec l'appareil photo de votre téléphone";
+  }
+  /* Des joueurs sont arrivés, ont changé de nom, ou des réponses sont entrées. */
+  function phonesChanged(fresh) {
+    const st = cur();
+    if (fresh.length) A.play("pop", G.teams.length % 4);
+    if (st.t === "lobby") fillLobby(fresh);
+    else if (st.t === "q" && !busy) fillBottom();
+    updateBar(); saveG();
+  }
+  function answersHtml(key) {
+    const a = (G.answers || {})[key] || {}, tot = G.teams.length, n = G.teams.filter((t) => a[t.pid] != null).length;
+    if (!tot) return '<p class="wait">Aucun joueur pour l\'instant. Code de la partie : ' + G.room + "</p>";
+    return '<div class="pans"><p class="pans-n">' + (G.locked === key ? "⏰ Temps écoulé! " : n === tot ? "✅ Tout le monde a répondu! " : "📱 ") +
+      "<b>" + n + "</b> / " + tot + (n > 1 ? " réponses" : " réponse") + '</p><div class="pdots' + (tot > 20 ? " many" : "") + '">' +
+      G.teams.map((t) => '<span class="' + (a[t.pid] != null ? "on" : "") + '" style="--c:' + t.color + '">' + t.emoji + "</span>").join("") + "</div></div>";
+  }
+  function winnersHtml(key, ent) {
+    const a = (G.answers || {})[key] || {}, good = ent.perm.indexOf(0), w = G.teams.filter((t) => a[t.pid] === good);
+    return '<div class="pwin"><span class="ask">' + (w.length ? "✔ " + plural(w.length, "bonne réponse", "bonnes réponses") : G.teams.length ? "Personne n'a trouvé!" : "") +
+      '</span><div class="pwin-l">' + w.map((t) => playerChip(t)).join("") + "</div></div>";
   }
 
   function slideTeams(dir) {
@@ -650,7 +740,7 @@
     const theme = cat ? cat.icon + " " + esc(cat.name) : lastRound ? "La grande finale" : st.r === 0 ? "C'est parti!" : "Pot-pourri des Fêtes";
     show("round", '<div class="sleigh">🦌🦌🦌🛷</div><div class="kick">Manche</div><div class="orn"><span>' + (st.r + 1) + '</span></div>' +
       '<h2 class="theme">' + theme + '</h2><p class="sub">' + plural(n, "question") +
-      (G.double && G.teams.length && n > 1 ? " · <b>la dernière compte double!</b>" : "") + "</p>", dir);
+      (G.double && scored() && n > 1 ? " · <b>la dernière compte double!</b>" : "") + "</p>", dir);
     setDuck(1);
     if (dir > 0) {
       A.play("jingle");
@@ -682,7 +772,7 @@
     const secs = type === "defi" ? q.s || 0 : type === "qui" ? 0 : G.timer;
     const isLast = st.i === rd.qs.length - 1 && rd.qs.length > 1 && G.double;
     let bonus = "";
-    if (G.teams.length) {
+    if (scored()) {
       if (pts === 0) bonus = '<span class="chip">Pour le plaisir, sans point</span>';
       else if (type === "defi") bonus = '<span class="chip bonus">★ ' + (isLast ? "Défi double : " : "Défi : ") + pts + " points</span>";
       else if (isLast) bonus = '<span class="chip bonus">★ Compte double</span>';
@@ -694,7 +784,7 @@
 
     if (type === "quiz") {
       const len = q.q.length, longest = Math.max(...q.o.map((o) => o.length));
-      html += (q.f && FLAGS[q.f] ? '<div class="q-flag"><h2 class="q-ask">' + esc(q.q) + '</h2><div class="flag">' + FLAGS[q.f] + "</div></div>"
+      html += (hasFlag(q) ? '<div class="q-flag"><h2 class="q-ask">' + esc(q.q) + '</h2><div class="flag">' + flagHtml(q.f) + "</div></div>"
         : '<h2 class="q-text ' + (len <= 60 ? "z1" : len <= 110 ? "z2" : len <= 160 ? "z3" : "z4") + '">' + esc(q.q) + "</h2>") +
         '<div class="opts ' + (longest <= 26 ? "t1" : longest <= 44 ? "t2" : "t3") + '">' + ent.perm.map((src, k) =>
           '<div class="opt o' + k + (src === 0 ? " good" : " bad") + '"><span class="ltr">' + "ABCD"[k] + '</span><span class="txt">' + esc(q.o[src]) + '</span><span class="mark">' + (src === 0 ? "✔" : "") + "</span></div>").join("") + "</div>";
@@ -711,10 +801,11 @@
     }
     html += '<div class="q-bottom"></div>';
 
-    const el = show("q k-" + type + (rev ? " revealed instant" : dir < 0 ? " instant" : ""), html, dir);
+    const shut = !!G.phones && G.locked === key;   // le temps était déjà écoulé (reprise, ou un autre appareil anime aussi)
+    const el = show("q k-" + type + (rev ? " revealed instant" : dir < 0 || shut ? " instant" : ""), html, dir);
     setDuck(0.45);
     fillBottom();
-    if (rev || dir < 0) return;
+    if (rev || dir < 0 || shut) return;
 
     A.play("whoosh");
     if (type === "quiz") {
@@ -749,6 +840,10 @@
         stopTimer();
         el.classList.remove("low"); el.classList.add("over"); num.textContent = "⏰";
         A.play("timeup");
+        if (G.phones && cur().t === "q") {       // les téléphones ne peuvent plus répondre
+          const info = qInfo(cur());
+          if (info.type === "quiz" && !G.revealed[info.key]) { G.locked = info.key; fillBottom(); saveG(); return; }
+        }
         const b = $(".q-bottom", slide);
         if (b && !b.firstChild) b.innerHTML = '<p class="wait">Temps écoulé!</p>';
         return;
@@ -770,22 +865,27 @@
   }
 
   function fillBottom() {
-    const st = cur(), { q, type, key, pts } = qInfo(st);
+    const st = cur(), { q, type, key, pts, ent } = qInfo(st);
     const b = $(".q-bottom", slide);
+    if (!b) return;
+    const byPhone = !!G.phones && type === "quiz";
     if (!G.revealed[key]) {
-      b.innerHTML = type === "qui" ? '<p class="wait">À trois, tout le monde pointe quelqu\'un du doigt!</p>' : "";
+      b.innerHTML = byPhone ? answersHtml(key) : type === "qui" ? '<p class="wait">À trois, tout le monde pointe quelqu\'un du doigt!</p>' : "";
       return;
     }
     let html = "";
     if (type === "qui") html += '<div class="fact">' + AFTER_QUI[(st.r * 7 + st.i) % AFTER_QUI.length] + "</div>";
     else if (q.x) html += '<div class="fact">' + esc(q.x) + "</div>";
-    if (G.teams.length && pts > 0) {
+    if (byPhone) html += winnersHtml(key, ent);
+    else if (G.teams.length && pts > 0) {
       const a = G.awards[key];
-      html += '<div class="award' + (a !== undefined ? " chosen" : "") + (G.teams.length > 2 ? " many" : "") + (G.teams.length > 4 ? " lots" : "") + '"><span class="ask">' + (type === "defi" ? "Qui remporte le défi?" : "Qui a répondu en premier?") + '</span><div class="tbs">' +
+      html += '<div class="award' + (G.phones ? " phones" : "") + (a !== undefined ? " chosen" : "") + (G.teams.length > 2 ? " many" : "") + (G.teams.length > 4 ? " lots" : "") + '"><span class="ask">' + (type === "defi" ? "Qui remporte le défi?" : "Qui a répondu en premier?") + '</span><div class="tbs">' +
         G.teams.map((t, i) => '<button type="button" class="team-btn' + (a === i ? " on" : "") + '" data-t="' + i + '" style="--c:' + t.color + '"><kbd>' + (i + 1) + '</kbd><span class="nm">' + t.emoji + " " + esc(t.name) + "</span></button>").join("") +
         '<button type="button" class="team-btn none' + (a === -1 ? " on" : "") + '" data-t="-1"><kbd>0</kbd><span class="nm">Personne</span></button></div></div>';
     }
     b.innerHTML = html;
+    const sc = scores();
+    $$(".mini span", slide).forEach((sp) => { $("b", sp).textContent = sc[+sp.dataset.t]; });
   }
 
   function reveal() {
@@ -819,8 +919,8 @@
 
   function award(t) {
     const st = cur(); if (st.t !== "q") return;
-    const { key, pts } = qInfo(st);
-    if (!G.revealed[key] || !G.teams.length || pts === 0 || t >= G.teams.length) return;
+    const { key, pts, type } = qInfo(st);
+    if (!G.revealed[key] || !G.teams.length || pts === 0 || t >= G.teams.length || (G.phones && type === "quiz")) return;
     const before = scores();
     if (G.awards[key] === t) { delete G.awards[key]; A.play("undo"); }
     else {
@@ -852,14 +952,27 @@
   }
   function slideScores(st, dir) {
     const sc = scores(), order = G.teams.map((_, i) => i).sort((a, b) => sc[b] - sc[a]);
+    const title = '<h2 class="h-d">Pointage après la manche ' + (st.r + 1) + "</h2>";
+    setDuck(1);
+    if (!order.length) { show("scores", title + '<p class="sub">Aucun joueur pour l\'instant.</p>', dir); return; }
     const top = sc[order[0]], max = Math.max(1, top), tied = order.filter((i) => sc[i] === top).length > 1;
-    const el = show("scores", '<h2 class="h-d">Pointage après la manche ' + (st.r + 1) + '</h2><div class="rows' + (G.teams.length > 3 ? " many" : "") + '">' +
+    const lead = '<p class="sub">' + (top === 0 ? "Tout reste à jouer!" : tied ? "Égalité en tête!" : esc(G.teams[order[0]].name) + " en tête!") + "</p>";
+    if (G.phones && order.length > 5) {       // beaucoup de joueurs : un classement en colonnes
+      const n = order.length;
+      show("scores", title + '<div class="board' + (n > 30 ? " max" : n > 24 ? " huge" : n > 16 ? " lots" : n > 12 ? " many" : "") + '">' + order.map((i, k) => {
+        const t = G.teams[i];
+        return '<div class="brow' + (sc[i] === top && top > 0 ? " lead" : "") + '" style="--c:' + t.color + ";animation-delay:" + Math.min(k, 20) * 0.05 + 's"><span class="rk">' +
+          (1 + sc.filter((x) => x > sc[i]).length) + '</span><span class="em">' + t.emoji + '</span><span class="nm">' + esc(t.name) + '</span><span class="pts">' + sc[i] + "</span></div>";
+      }).join("") + "</div>" + lead, dir);
+      if (dir > 0) A.play("jingle");
+      return;
+    }
+    const el = show("scores", title + '<div class="rows' + (G.teams.length > 3 ? " many" : "") + '">' +
       order.map((i, n) => {
         const t = G.teams[i];
         return '<div class="srow' + (sc[i] === top && top > 0 ? " lead" : "") + '" style="--c:' + t.color + ";animation-delay:" + n * 0.12 + 's"><div class="who">' + esc(t.name) +
           "<small>" + esc(t.members.join(", ")) + '</small></div><div class="track"><div class="fill" data-w="' + sc[i] / max * 100 + '"><span>' + t.emoji + '</span></div></div><div class="pts" data-n="' + sc[i] + '">0</div></div>';
-      }).join("") + '</div><p class="sub">' + (top === 0 ? "Tout reste à jouer!" : tied ? "Égalité en tête!" : esc(G.teams[order[0]].name) + " en tête!") + "</p>", dir);
-    setDuck(1);
+      }).join("") + "</div>" + lead, dir);
     if (dir > 0) A.play("jingle");
     later(() => {
       $$(".fill", el).forEach((f) => { f.style.width = f.dataset.w + "%"; });
@@ -882,7 +995,7 @@
         html = '<div class="cup">🏆</div><p class="sub kick">' + (winners.length > 1 ? "Égalité!" : "Victoire!") + '</p><h2 class="win' + (winners.length > 1 ? " tie" : "") + '">' +
           (names.length > 1 ? names.slice(0, -1).join(", ") + " et " + names[names.length - 1] : names[0]) + '</h2><p class="who">' +
           (members.length ? esc(members.join(", ")) + " · " : "") + plural(top, "point") + "</p>" +
-          (others.length ? '<div class="rest">' + others.map(([t, s]) => '<span style="--c:' + t.color + '">' + t.emoji + " " + esc(t.name) + " · " + s + "</span>").join("") + "</div>" : "") +
+          (others.length ? '<div class="rest' + (others.length > 14 ? " lots" : others.length > 5 ? " many" : "") + '">' + others.map(([t, s]) => '<span style="--c:' + t.color + '">' + t.emoji + " " + esc(t.name) + " · " + s + "</span>").join("") + "</div>" : "") +
           '<p class="bye">Joyeux Noël et bonne année 2027! 🎄</p>';
       }
       show("final", html, 1);
@@ -914,7 +1027,7 @@
         if (type === "defi" && q.s && !chronoStarted) { startChrono(); return; }
         reveal(); return;
       }
-      if (G.teams.length && pts > 0 && G.awards[key] === undefined && !nagged) { nagged = true; nag(); return; }   // un rappel, puis on laisse passer
+      if (G.teams.length && pts > 0 && G.awards[key] === undefined && !nagged && !(G.phones && type === "quiz")) { nagged = true; nag(); return; }   // un rappel, puis on laisse passer
     }
     if (st.t === "final") { quit(true); return; }
     G.pos++; render(1);
@@ -934,6 +1047,189 @@
     }
     btn.textContent = label;
     $('[data-act="scores"]', stage).hidden = !G.teams.length;
+  }
+
+  /* ═════════ Partie en ligne (téléphones) ═════════
+     La partie est enregistrée dans la base à chaque changement, avec ce que les téléphones doivent afficher.
+     Les joueurs et leurs réponses en reviennent ; un autre navigateur qui anime la même salle suit le mouvement. */
+  function phoneView() {
+    const st = cur(), sc = scores(), v = { phase: st.t, room: G.room, seq: G.rev || 0, scores: {} };   // seq : pour écarter un signal arrivé en retard
+    G.teams.forEach((t, i) => { v.scores[t.pid] = sc[i]; });
+    if (st.r != null) { v.round = st.r + 1; v.rounds = G.rounds.length; }
+    if (st.t === "q") {
+      const { rd, ent, q, type, key, pts, cat } = qInfo(st);
+      Object.assign(v, { n: st.i + 1, total: rd.qs.length, cat: cat.icon + " " + cat.name, key, pts });
+      if (type === "quiz") {
+        const rev = !!G.revealed[key];
+        Object.assign(v, { phase: rev ? "reveal" : "question", q: q.q, opts: ent.perm.map((src) => q.o[src]), locked: G.locked === key });
+        if (q.f && FLAG_CODES[q.f]) v.flag = FLAG_CODES[q.f];
+        if (rev) { v.good = ent.perm.indexOf(0); v.fact = q.x || ""; }      // la bonne réponse ne part qu'à la révélation
+      } else {
+        Object.assign(v, { phase: "watch", kind: type, text: type === "emoji" ? q.e : type === "qui" ? "Qui parmi nous… " + q.q : q.q });
+      }
+    }
+    if (G.done) v.phase = "final";
+    if (v.phase === "scores" || v.phase === "final") {
+      v.top = G.teams.map((t, i) => ({ name: t.name, avatar: t.emoji, score: sc[i] })).sort((a, b) => b.score - a.score).slice(0, 5);
+    }
+    return v;
+  }
+
+  const Net = (function () {
+    const me = P ? P.secret(6) : "";
+    let ch = null, poll = 0, pushTimer = 0, retryTimer = 0, active = false, opened = false, opening = false, saving = false, dirty = false, pulling = false;
+    let lastGame = "", lastView = "";
+    const api = { status: "off", start, stop, push, pull };
+    const gameJson = (g) => JSON.stringify(g, (k, v) => (k === "rev" ? undefined : v));
+    function setStatus(s) {
+      if (api.status === s) return;
+      api.status = s;
+      if (active && cur() && cur().t === "lobby") fillLobby();
+    }
+    function listen() {
+      if (ch) ch.close();
+      ch = P.channel(G.room, { ping: () => pull(), game: (m) => { if (m.from !== me) follow(); } });
+    }
+    function start() {
+      if (!G.phones || !PHONES_OK) return;
+      active = true; opened = false; opening = false; saving = false; dirty = false; lastGame = lastView = ""; api.status = "off";
+      listen();
+      clearInterval(poll);
+      poll = setInterval(() => { if (!document.hidden) { pull(); if (!opened) open(); } }, 4000);
+      open();
+    }
+    /* Ouvre la salle (ou la retrouve). Si la base en garde une version plus avancée, c'est elle qu'on reprend. */
+    function open() {
+      if (!active || opening || opened) return;
+      opening = true; setStatus("connecting");
+      const code = G.room;
+      P.rpc("quiz_load", { p_code: code, p_key: G.key }).then((g) => {
+        if (!active || G.room !== code) return null;
+        if (usable(g) && (g.rev || 0) > (G.rev || 0)) take(g);
+        return P.rpc("quiz_open", { p_code: code, p_key: G.key, p_game: G, p_view: phoneView() });
+      }).then((r) => {
+        opening = false;
+        if (!active || G.room !== code || r == null) return;
+        if (r === "taken") {                       // ce code sert déjà à une autre partie : on en tire un autre
+          G.room = P.newCode(); store.set("game", G);
+          listen();
+          if (cur().t === "lobby") render(1);
+          open();
+          return;
+        }
+        opened = true; lastGame = gameJson(G); lastView = JSON.stringify(phoneView());
+        setStatus("open");
+        ch.send("view", phoneView());
+        pull();
+      }).catch(() => {
+        opening = false;
+        if (!active) return;
+        setStatus("error");
+        clearTimeout(retryTimer); retryTimer = setTimeout(open, 4000);
+      });
+    }
+    function push() { if (!active) return; clearTimeout(pushTimer); pushTimer = setTimeout(flush, 100); }
+    function flush() {
+      clearTimeout(pushTimer);
+      if (!active || !opened) return;
+      if (saving) { dirty = true; return; }       // un enregistrement à la fois, pour qu'ils arrivent dans l'ordre
+      const gj = gameJson(G), moved = gj !== lastGame, code = G.room;
+      if (!moved && JSON.stringify(phoneView()) === lastView) return;
+      G.rev = (G.rev || 0) + 1; store.set("game", G);
+      const view = phoneView();
+      lastGame = gj; lastView = JSON.stringify(view); saving = true;
+      P.rpc("quiz_save", { p_code: code, p_key: G.key, p_game: G, p_view: view }).then((ok) => {
+        saving = false;
+        if (!active || G.room !== code) return;
+        if (ok === false) { opened = false; open(); return; }   // la salle a disparu de la base : on la rouvre
+        setStatus("open");
+        ch.send("view", view);
+        if (moved) ch.send("game", { from: me });
+        if (view.phase === "reveal") pull();      // les réponses arrivées à la dernière seconde
+        if (dirty) { dirty = false; flush(); }
+      }).catch(() => {
+        saving = false; lastGame = lastView = "";
+        if (!active) return;
+        setStatus("error");
+        clearTimeout(retryTimer); retryTimer = setTimeout(flush, 3000);
+      });
+    }
+    /* Les joueurs inscrits et leurs réponses. */
+    function pull() {
+      if (!active || !opened || pulling) return;
+      pulling = true;
+      const code = G.room;
+      P.rpc("quiz_host_state", { p_code: code, p_key: G.key }).then((s) => {
+        pulling = false;
+        if (!active || G.room !== code || !s) return;
+        const fresh = [];
+        let changed = false;
+        (s.players || []).forEach((p) => {
+          const name = P.cleanName(p.name) || "Joueur", avatar = P.cleanAvatar(p.avatar);
+          const t = G.teams.find((x) => x.pid === p.id);
+          if (!t) {
+            G.teams.push({ pid: p.id, name, emoji: avatar, color: P.COLORS[G.teams.length % P.COLORS.length], members: [] });
+            G.adjust.push(0); fresh.push(p.id); changed = true;
+          } else if (t.name !== name || t.emoji !== avatar) { t.name = name; t.emoji = avatar; changed = true; }
+        });
+        const answers = s.answers || {};
+        const count = (a) => Object.keys(a).reduce((n, k) => n + Object.keys(a[k]).length, 0);
+        if (count(answers) !== count(G.answers || {})) { G.answers = answers; changed = true; }
+        if (changed) phonesChanged(fresh);
+      }).catch(() => { pulling = false; });
+    }
+    const usable = (g) => !!(g && g.v === 1 && g.phones && Array.isArray(g.rounds) && g.rounds.every((rd) => rd.qs.every((e) => QBY[e.id])));
+    /* Un autre appareil a fait avancer la partie : on la relit et on se met à sa page. */
+    function follow() {
+      if (!active || !opened) return;
+      const code = G.room;
+      P.rpc("quiz_load", { p_code: code, p_key: G.key }).then((g) => {
+        if (!active || G.room !== code || !usable(g) || (g.rev || 0) < (G.rev || 0) || gameJson(g) === gameJson(G)) return;
+        take(g);
+      }).catch(() => {});
+    }
+    function take(g) {
+      const was = G, wasStep = steps[was.pos];
+      G = g; steps = stepsOf(G); G.pos = clamp(G.pos, 0, steps.length - 1);
+      store.set("game", G);
+      lastGame = gameJson(G); lastView = JSON.stringify(phoneView());
+      if (stage.hidden) return;
+      const st = cur();
+      if (was.pos === G.pos && wasStep && wasStep.t === st.t && st.t === "q") {
+        const { key } = qInfo(st);
+        if (!!was.revealed[key] === !!G.revealed[key]) {     // même diapo : on ne rejoue pas l'entrée de la question
+          if (G.locked === key && was.locked !== key) stopTimer();
+          fillBottom(); updateBar();
+          return;
+        }
+      }
+      render(G.pos >= was.pos ? 1 : -1);
+    }
+    function stop() {
+      if (!active) return;
+      clearTimeout(pushTimer); clearTimeout(retryTimer); clearInterval(poll);
+      active = false;
+      const c = ch; ch = null;
+      const done = () => setTimeout(() => { if (c) c.close(); }, 600);
+      if (!opened) { done(); return; }
+      const view = phoneView();
+      P.rpc("quiz_save", { p_code: G.room, p_key: G.key, p_game: G, p_view: view }).then(() => { if (c) c.send("view", view); }).catch(() => {}).then(done);
+    }
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && active) { pull(); follow(); } });
+    return api;
+  })();
+
+  /* Un lien d'animateur (?room=CODE#k=clé) : on va chercher la partie en ligne pour la reprendre sur cet appareil. */
+  function adoptHostLink() {
+    const room = /[?&]room=([A-Za-z]{4})(?:&|$)/.exec(location.search), key = /[#&]k=([0-9a-f]{16,64})/.exec(location.hash);
+    if (!room || !key) return;
+    history.replaceState(null, "", location.pathname);     // la clé ne reste ni dans la barre d'adresse ni dans l'historique
+    if (!PHONES_OK) return;
+    P.rpc("quiz_load", { p_code: room[1].toUpperCase(), p_key: key[1] }).then((g) => {
+      if (!g || g.v !== 1 || !g.phones || !stage.hidden) return;
+      store.set("game", g); refreshResume();
+      if (!$("#resume").hidden) $("#resume").scrollIntoView({ block: "center" });
+    }).catch(() => {});
   }
   function updateMusicButton() {
     const b = $("#btn-music");
@@ -967,9 +1263,21 @@
       (G.teams.length ? '<button type="button" class="btn" data-do="scores">🏆 Pointage</button>' : "") +
       '<button type="button" class="btn" data-do="music">' + (A.musicPlaying ? "🔇 Couper la musique" : "🔊 Remettre la musique") + "</button>" +
       '<button type="button" class="btn" data-do="full">⛶ Plein écran</button>' +
+      (G.phones ? '<button type="button" class="btn" data-do="join">📱 Faire entrer un joueur</button><button type="button" class="btn" data-do="remote">🔗 Animer depuis un autre appareil</button>' : "") +
       '<button type="button" class="btn danger" data-do="quit">Quitter la partie</button></div>' +
       '<p class="note">La partie est sauvegardée : vous pourrez la reprendre.</p></div>';
     overlay.hidden = false;
+  }
+  function openLink(kind) {
+    const host = kind === "remote", url = host ? hostUrl() : joinUrl();
+    overlayKind = "link";
+    overlay.innerHTML = '<div class="panel link" role="dialog" aria-label="' + (host ? "Lien de l\'animateur" : "Rejoindre la partie") + '"><h2>' +
+      (host ? "Animer depuis un autre appareil" : "Rejoindre la partie") + '</h2><div class="qr" id="link-qr"></div>' +
+      (host ? '<p class="note">Scannez ce code avec l\'appareil qui servira d\'écran ou de télécommande, puis touchez « Reprendre la partie ». Gardez-le pour vous : il donne les commandes de la partie.</p>'
+        : '<p class="code">Code <b>' + G.room + '</b></p><p class="note">' + esc(url.replace(/^https?:\/\//, "")) + "</p>") +
+      '<div class="foot"><button type="button" class="btn primary" data-do="close">Fermer</button></div></div>';
+    overlay.hidden = false;
+    P.qr(url).then((svg) => { const el = $("#link-qr"); if (el) el.innerHTML = svg; }).catch(() => {});
   }
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) { closeOverlay(); return; }
@@ -989,6 +1297,7 @@
     else if (act === "scores") openScores();
     else if (act === "music") { toggleMusic(); closeOverlay(); }
     else if (act === "full") { toggleFullscreen(); closeOverlay(); }
+    else if (act === "join" || act === "remote") openLink(act);
     else if (act === "quit") quit(false);
   });
 
@@ -1018,7 +1327,7 @@
     if (tb) { tb.blur(); award(+tb.dataset.t); return; }
     const b = e.target.closest("button");
     if (b) { b.blur(); if (b.classList.contains("chrono")) startChrono(); else if (b.classList.contains("redraw")) redraw(); return; }
-    if (cur().t !== "q" && cur().t !== "final") next();   // comme un diaporama : un clic fait avancer (sauf sur une question)
+    if (cur().t !== "q" && cur().t !== "final" && cur().t !== "lobby") next();   // comme un diaporama : un clic fait avancer (sauf sur une question)
   });
   document.addEventListener("keydown", (e) => {
     if (stage.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1043,4 +1352,5 @@
   window.addEventListener("resize", onResize);
   buildLights(); fx.size(); snow.size(); applyTheme();
   initSetup();
+  adoptHostLink();
 })();

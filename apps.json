@@ -115,17 +115,17 @@
     {
       "id": "quiz-noel-2026",
       "name": "Quiz de party de Noël 2026",
-      "tagline": "Un quiz de Noël en français à diffuser sur la télé, façon diaporama : l'année 2026 au Québec, à Gatineau et à Ottawa, culture générale, drapeaux, argot de la Gen Z et des milléniaux, énigmes en émojis, défis et « Qui parmi nous… ». Tire les équipes au hasard et tient le pointage.",
+      "tagline": "Un quiz de Noël en français à diffuser sur la télé, façon diaporama : l'année 2026 au Québec, à Gatineau et à Ottawa, culture générale, drapeaux, argot de la Gen Z et des milléniaux, énigmes en émojis, défis et « Qui parmi nous… ». Tire les équipes au hasard et tient le pointage, ou laisse chacun répondre sur son téléphone en scannant un code QR.",
       "path": "apps/quiz-noel-2026/",
       "action": "Jouer",
       "icon": "🎄",
       "color": "#C62828",
       "category": "Games",
-      "tags": ["noël", "noel", "christmas", "quiz", "trivia", "party", "français", "québec", "gatineau", "ottawa", "jeu", "drapeaux", "culture générale"],
+      "tags": ["noël", "noel", "christmas", "quiz", "trivia", "party", "français", "québec", "gatineau", "ottawa", "jeu", "drapeaux", "culture générale", "téléphone", "multijoueur", "qr"],
       "platforms": ["tv", "desktop", "tablet", "phone"],
       "status": "beta",
       "added": "2026-12-12",
-      "updated": "2026-12-12"
+      "updated": "2026-12-13"
     }
   ]
 }

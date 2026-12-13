@@ -1,0 +1,26 @@
+<!doctype html>
+<!--
+  Quiz de party de Noël 2026 : la page des joueurs, ouverte sur leur téléphone en scannant le code QR de l'écran.
+  On y choisit son nom et son avatar, puis on répond aux questions. La partie elle-même est animée depuis index.html.
+-->
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jouer · Quiz de party de Noël 2026</title>
+<meta name="description" content="Rejoignez le quiz de Noël avec votre téléphone : choisissez un nom et un avatar, puis répondez aux questions.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#050f22" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#bfdcf2" media="(prefers-color-scheme: light)">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="play.css">
+</head>
+<body>
+<main id="app" class="app" aria-live="polite"></main>
+<noscript><p style="padding:24px;text-align:center">Cette page a besoin de JavaScript pour jouer.</p></noscript>
+<script src="backend.js"></script>
+<script src="phones.js"></script>
+<script src="play.js"></script>
+</body>
+</html>
