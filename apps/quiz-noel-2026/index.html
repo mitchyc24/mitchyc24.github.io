@@ -8,6 +8,8 @@
   extras.js   énigmes en émojis, « Qui parmi nous… » et défis
   audio.js    musique et effets sonores synthétisés (aucun fichier audio)
   app.js      le jeu
+  backend.js, phones.js, backend/schema.sql   la partie en ligne, quand les joueurs répondent avec leur téléphone
+  play.html, play.css, play.js                la page que les joueurs ouvrent sur leur téléphone
   Les règles communes à toutes les apps sont dans AGENTS.md, à la racine du dépôt.
 -->
 <html lang="fr-CA" data-theme="night">
@@ -88,7 +90,9 @@
 
   <section class="card">
     <h2><span class="n">3</span> Joueurs et équipes</h2>
-    <label class="switch"><input type="checkbox" id="scoring"><span class="tr"></span><span>Compter les points <small>après chaque réponse, vous indiquez quelle équipe a répondu en premier</small></span></label>
+    <label class="switch" id="phones-row" hidden><input type="checkbox" id="phones"><span class="tr"></span><span>📱 Jouer avec les téléphones <small>chacun scanne un code QR, choisit son nom et son avatar, et répond sur son appareil</small></span></label>
+    <p class="hint" id="phones-hint" hidden>Chacun pour soi : les joueurs se joignent à la partie au début, et le pointage se fait tout seul. La partie vit en ligne : il faut Internet sur l'écran et sur les téléphones.</p>
+    <label class="switch" id="scoring-row"><input type="checkbox" id="scoring"><span class="tr"></span><span>Compter les points <small>après chaque réponse, vous indiquez quelle équipe a répondu en premier</small></span></label>
     <div id="teams-zone">
       <label class="field" for="players">Joueurs <small>un nom par ligne (ou séparés par des virgules)</small></label>
       <textarea id="players" rows="6" spellcheck="false" autocomplete="off" placeholder="Mitch&#10;Marie&#10;Alex&#10;…"></textarea>
@@ -166,6 +170,8 @@
 <script src="culture.js"></script>
 <script src="extras.js"></script>
 <script src="audio.js"></script>
+<script src="backend.js"></script>
+<script src="phones.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

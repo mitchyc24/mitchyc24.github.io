@@ -1,13 +1,16 @@
 /*
   Quiz de party de Noël 2026 : culture générale, drapeaux et argot.
   Même format que questions.js : { id, c, q, o: [la bonne réponse en premier, puis trois leurres], x: le mot de la fin }.
-  Une question de drapeau a en plus f : la clé d'un drapeau de QUIZ_FLAGS, dessiné en SVG
-  (les émojis de drapeaux ne s'affichent pas sous Windows).
+  Une question de drapeau a en plus f : la clé d'un drapeau. Son image vient de flagcdn.com (QUIZ_FLAG_CODES) ;
+  QUIZ_FLAGS en garde un dessin de secours en SVG (les émojis de drapeaux ne s'affichent pas sous Windows).
 */
 (function () {
   /* ── Drapeaux ── */
   const rect = (x, y, w, h, c) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + c + '"/>';
-  const svg = (w, h, body) => '<svg viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Drapeau">' + body + "</svg>";
+  /* Largeur et hauteur explicites, plus --r (largeur / hauteur) pour que la feuille de style fixe les deux dimensions :
+     avec seulement un viewBox, certains navigateurs (Safari, téléviseurs) donnent une largeur nulle au drapeau. */
+  const svg = (w, h, body) => '<svg viewBox="0 0 ' + w + " " + h + '" width="' + w * 10 + '" height="' + h * 10 + '" preserveAspectRatio="none" style="--r:' + (w / h).toFixed(4) +
+    '" role="img" aria-label="Drapeau">' + body + "</svg>";
   const stripesV = (w, h, cols) => cols.map((c, i) => rect(i * w / cols.length, 0, w / cols.length + 0.02, h, c)).join("");
   const stripesH = (w, h, cols) => cols.map((c, i) => rect(0, i * h / cols.length, w, h / cols.length + 0.02, c)).join("");
   function star(cx, cy, r, turn, fill) {          // étoile à cinq branches, une pointe dans la direction « turn » (degrés)
@@ -45,6 +48,13 @@
     turquie: svg(30, 20, rect(0, 0, 30, 20, "#E30A17") + '<circle cx="10" cy="10" r="5" fill="#fff"/><circle cx="11.25" cy="10" r="4" fill="#E30A17"/>' +
       star(17.1, 10, 2.5, 180, "#fff")),
     chili: svg(30, 20, rect(0, 0, 30, 10, "#fff") + rect(0, 10, 30, 10, "#D52B1E") + rect(0, 0, 10, 10, "#0039A6") + star(5, 5, 2.4, -90, "#fff"))
+  };
+
+  /* Les drapeaux affichés viennent de flagcdn.com (Flagpedia), par code de pays ISO 3166 ;
+     les dessins ci-dessus ne servent que de secours quand l'image ne se charge pas (hors ligne). */
+  window.QUIZ_FLAG_CODES = {
+    irlande: "ie", belgique: "be", colombie: "co", suede: "se", norvege: "no", jamaique: "jm", bangladesh: "bd", grece: "gr",
+    bresil: "br", ukraine: "ua", paysbas: "nl", suisse: "ch", pologne: "pl", ecosse: "gb-sct", turquie: "tr", chili: "cl"
   };
 
   /* ── Catégories, rangées entre les questions de l'année et les catégories de party ── */
