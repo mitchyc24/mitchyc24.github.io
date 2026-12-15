@@ -59,6 +59,16 @@ html.simple #cards, html.simple #lines { display: none; }
 html.zen #drift { display: none; }
 html.zen #epic img { transition-duration: 6s; }
 #epic-cap .w { color: var(--ink); font-size: 1.9vh; font-weight: 400; margin: 0.4vh 0; }
+
+/* ---------- news rail: the headlines, as a list beside the photo (Real photos + Everything) ----------
+   The globe pins headlines to places; the photos can't, so they get a column on the right instead. */
+#rail { position: absolute; right: 4vw; top: 23vh; width: 22vw; max-height: 64vh; overflow: hidden; display: none; }
+html.epic:not(.simple) #rail { display: block; }
+#rail .item { margin-bottom: 3vh; opacity: 0; transition: opacity 900ms ease; }
+#rail .item.on { opacity: 1; }
+#rail .h { font-size: 2vh; font-weight: 400; line-height: 1.32; color: var(--ink); }
+#rail .m { font-size: 1.5vh; color: var(--amber); margin-top: 0.7vh; }
+#rail .m span { color: var(--ink-3); }
 .layer { position: absolute; inset: 0; pointer-events: none; }
 
 /* ---------- top band ---------- */
@@ -132,6 +142,7 @@ html.light #qr img { filter: none; mix-blend-mode: multiply; }
     <div id="wx"><div class="temp">—</div><div class="cond"></div><div class="sun"></div></div>
     <div id="stats"></div>
     <div id="epic-cap"></div>
+    <div id="rail"></div>
     <div id="ticker"></div>
     <div id="foot"></div>
     <div id="qr"></div>
@@ -140,6 +151,7 @@ html.light #qr img { filter: none; mix-blend-mode: multiply; }
 
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<script>window.THREE || document.write('<script src="https://unpkg.com/three@0.150.1/build/three.min.js"><\/script>');</script>
 <script src="settings.js"></script>
 <script>
 // =====================================================================
@@ -180,7 +192,10 @@ const T = (key, vars) => OBS.t(SET.lang, key, vars);
 document.documentElement.lang = SET.lang;
 // ?view= and ?detail= in the URL beat the settings, for previews.
 const forcedView = (location.search.match(/[?&]view=(epic|globe)/) || [])[1];
-const viewNow = () => forcedView || SET.view;
+// GL turns false when this screen can't draw the 3D globe (no WebGL, or three.js didn't load).
+// The photos need neither, so the screen falls back to them instead of going blank.
+let GL = !!window.THREE;
+const viewNow = () => GL ? (forcedView || SET.view) : "epic";
 const forcedDetail = (location.search.match(/[?&]detail=(zen|simple|full)/) || [])[1];
 function detailNow() { return forcedDetail || SET.detail; }
 
@@ -265,9 +280,23 @@ function subsolar(date) {
 // =====================================================================
 //  SCENE
 // =====================================================================
+// If three.js never loaded, a stand-in that accepts any call and does nothing lets the scene
+// code below run harmlessly, so the clock, weather, stats, news and photos still work.
+if (!window.THREE) {
+  const nop = new Proxy(function () {}, {
+    get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? function* () {} : k === "length" ? 0 : nop,
+    apply: () => nop, construct: () => nop, set: () => true,
+  });
+  window.THREE = nop;
+}
 const canvas = $("#globe");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
-renderer.setPixelRatio(1);
+let renderer = null;
+if (GL) {
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); }
+  catch (e) { console.warn("webgl", e); }
+}
+if (renderer) renderer.setPixelRatio(1);
+else GL = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
 camera.position.set(0, 0, 3.9);
@@ -355,16 +384,21 @@ function layout() {
   const W = innerWidth, H = innerHeight;
   const detail = detailNow(), full = detail === "full", zen = detail === "zen";
   size = Math.round(H * (zen ? 1 : 0.98));
-  canvasLeft = Math.round(W * (full ? 0.64 : 0.5) - size / 2);   // off-centre only when the stats column needs the room canvasTop = Math.round((H - size) / 2);
+  canvasLeft = Math.round(W * (full ? 0.64 : 0.5) - size / 2);   // off-centre only when the stats column needs the room
+  canvasTop = Math.round((H - size) / 2);
   canvas.style.left = canvasLeft + "px"; canvas.style.top = canvasTop + "px";
   canvas.style.width = canvas.style.height = size + "px";
   // The photo sits where the globe does, a little smaller; its caption goes in the black corner above the disc.
-  const e = Math.round(size * (zen ? 0.98 : 0.94)), ex = canvasLeft + (size - e) / 2, ey = canvasTop + (size - e) / 2;
+  // With everything on screen, the photo shrinks and sits between the stats and the news rail.
+  const railed = full && viewNow() === "epic";
+  const e = railed ? Math.round(H * 0.72) : Math.round(size * (zen ? 0.98 : 0.94));
+  const ex = railed ? Math.round(W * 0.515 - e / 2) : canvasLeft + (size - e) / 2;
+  const ey = railed ? Math.round((H - e) / 2 + H * 0.03) : canvasTop + (size - e) / 2;
   const box = $("#epic").style, capBox = $("#epic-cap").style;
   box.left = ex + "px"; box.top = ey + "px"; box.width = box.height = e + "px";
   if (full) { capBox.left = ex + "px"; capBox.top = "4.2vh"; capBox.bottom = "auto"; }
   else { capBox.left = "4vw"; capBox.top = "auto"; capBox.bottom = "4.2vh"; }
-  renderer.setSize(size, size, false);
+  if (renderer) renderer.setSize(size, size, false);
   camera.aspect = 1; camera.updateProjectionMatrix();
 }
 addEventListener("resize", layout); layout();
@@ -650,6 +684,7 @@ function rebuildNews() {
   S.pools = { world, local };
   S.used.clear();
   buildTicker();
+  rail.replaceChildren(); railFill();
 }
 const localShare = () => (SET.news.region && S.pools.local.length ? SET.news.local : 0);
 
@@ -657,7 +692,7 @@ const svg = $("#lines"), cards = $("#cards");
 const camDir = new THREE.Vector3();
 function facing(h) { const p = latLonToVec(h.lat, h.lon).applyMatrix4(globe.matrixWorld); camDir.copy(camera.position).sub(p).normalize(); return p.normalize().dot(camDir); }
 function pickHeadline() {
-  if (S.cards.length >= CFG.maxHeadlines) return;
+  if (viewNow() === "epic" || S.cards.length >= CFG.maxHeadlines) return;   // the photos get the news rail instead
   const { world, local } = S.pools;
   const order = Math.random() * 100 < localShare() ? [local, world] : [world, local];
   for (const pool of order) if (pool.length && pickFrom(pool)) return;
@@ -700,6 +735,39 @@ function showCard(h) {
   setTimeout(() => { el.classList.remove("on"); line.style.opacity = 0; dot.style.opacity = 0; line.style.transition = dot.style.transition = "opacity 900ms"; }, CFG.headlineHoldSec * 1000);
   setTimeout(() => { el.remove(); line.remove(); dot.remove(); S.cards = S.cards.filter(x => x !== c); }, CFG.headlineHoldSec * 1000 + 1000);
 }
+// News rail (photo view): the same pools and fair source rotation as the cards, without the globe.
+const rail = $("#rail"), RAIL_MAX = 4;
+const railOn = () => viewNow() === "epic" && detailNow() === "full";
+function railPick(pool) {
+  const onRail = new Set([...rail.children].map(el => el._h));
+  let fresh = pool.filter(h => !S.used.has(h) && !onRail.has(h));
+  if (!fresh.length) { for (const h of pool) if (!onRail.has(h)) S.used.delete(h); fresh = pool.filter(h => !onRail.has(h)); }
+  if (!fresh.length) return null;
+  let src = null, least = Infinity;
+  for (const h of fresh) { const n = (S.shown.get(h.src) || 0) + Math.random() * 0.5; if (n < least) { least = n; src = h.src; } }
+  const h = fresh.filter(x => x.src === src).sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")))[0];
+  S.used.add(h); S.shown.set(src, (S.shown.get(src) || 0) + 1);
+  return h;
+}
+function railNext() {
+  if (!railOn()) return;
+  const { world, local } = S.pools;
+  const order = Math.random() * 100 < localShare() ? [local, world] : [world, local];
+  let h = null;
+  for (const pool of order) if (pool.length && (h = railPick(pool))) break;
+  if (!h) return;
+  const el = document.createElement("div"); el.className = "item"; el._h = h;
+  el.innerHTML = `<div class="h">${esc(h.title)}</div><div class="m">${esc(h.source)}${h.place ? ` <span>· ${esc(h.place)}</span>` : ""}</div>`;
+  rail.prepend(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("on")));
+  const old = [...rail.children].slice(RAIL_MAX);
+  for (const o of old) { o.classList.remove("on"); setTimeout(() => o.remove(), 900); o._h = null; }
+}
+function railFill() {             // fill an empty rail at once, e.g. after the news or the view changed
+  if (!railOn()) { rail.replaceChildren(); return; }
+  if (!rail.children.length) for (let i = 0; i < RAIL_MAX; i++) railNext();
+}
+
 const tmpV = new THREE.Vector3();
 function placeCards() {
   const W = innerWidth, H = innerHeight, cx = W * 0.64, gap = 0.035 * W;
@@ -816,7 +884,7 @@ const forcedTheme = (location.search.match(/[?&]theme=(light|dark)/) || [])[1];
 function applyTheme(light) {
   document.documentElement.classList.toggle("light", light);
   atmo.visible = !light;                       // additive glow has nothing to add on a light ground
-  renderer.setClearColor(0x000000, 0);
+  if (renderer) renderer.setClearColor(0x000000, 0);
 }
 function updateTheme() {
   if (viewNow() === "epic") return applyTheme(false);   // the photos are of Earth in black space
@@ -835,7 +903,7 @@ function updateTheme() {
 // DSCOVR sits 1.5 million km sunward of Earth and its EPIC camera photographs the whole sunlit
 // disc about every one to two hours. The API lists the newest day's photos; the screen starts on
 // the latest one and then steps through that day, so the Earth turns once per cycle.
-const EPIC = { frames: [], i: -1, front: 0, token: 0, shown: null };
+const EPIC = { frames: [], i: -1, front: 0, token: 0, shown: null, misses: 0 };
 
 function epicUrl(f, ext) {
   const [y, m, d] = f.date.slice(0, 10).split("-");
@@ -860,12 +928,14 @@ function epicShow(i) {
   let ext = "png";
   back.onload = () => {
     if (token !== EPIC.token) return;
+    EPIC.misses = 0;
     back.classList.add("on"); front.classList.remove("on");
     EPIC.front = 1 - EPIC.front; EPIC.shown = f; epicCaption();
   };
   back.onerror = () => {             // no PNG yet for a brand-new photo: fall back to the JPEG, then skip it
     if (token !== EPIC.token) return;
     if (ext === "png") { ext = "jpg"; back.src = epicUrl(f, ext); }
+    else if (EPIC.frames.length > 1 && ++EPIC.misses < EPIC.frames.length) epicShow((i + 1) % EPIC.frames.length);
   };
   back.src = epicUrl(f, ext);
 }
@@ -893,6 +963,7 @@ function applyView() {
   document.documentElement.classList.toggle("simple", detailNow() !== "full");   // zen hides everything simple does, and more
   layout();
   if (epic) { epicCaption(); if (!EPIC.frames.length) pollEpic(); }
+  railFill();
   updateTheme(); renderFoot();
 }
 
@@ -916,7 +987,7 @@ function frame(now) {
   earthMat.uniforms.sunDir.value.copy(sunVec).applyQuaternion(globe.getWorldQuaternion(worldQ));
   // flicker decay
   for (const m of flickPool) if (m.visible) { const a = 1 - (now - m.userData.t) / 1400; if (a <= 0) m.visible = false; else m.material.opacity = a * 0.9; }
-  renderer.render(scene, camera);
+  if (renderer) renderer.render(scene, camera);
   placeCards();
   if (now - lastStats > 1000) { renderStats(); lastStats = now; }
 }
@@ -937,6 +1008,7 @@ pollQuakes(); setInterval(pollQuakes, 5 * 60000);
 pollSpaceWeather(); setInterval(pollSpaceWeather, 10 * 60000);
 setTimeout(() => { nextTicker(); setInterval(nextTicker, CFG.tickerEverySec * 1000); }, 4000);
 setTimeout(() => { pickHeadline(); setInterval(pickHeadline, CFG.headlineEverySec * 1000); }, 6000);
+setInterval(railNext, CFG.headlineEverySec * 1000);
 setInterval(renderFoot, 60000);
 setTimeout(() => location.reload(), CFG.reloadEveryMin * 60000);
 startWikiStream();
