@@ -107,6 +107,9 @@ Renaming or moving an app: move the folder, update `path`, and add the old path 
 - `host/` is **Observatory**. Its address, `https://mitchyc24.github.io/host/`, is registered as the receiver URL
   of Cast app `FB21C379` in the Google Cast SDK Developer Console, so it stays where it is. Moving it means
   changing that URL in the console first.
+- The receiver at `host/` also shows other miApps on the TV, over the same Cast app (see "Other miApps on the TV" in
+  `host/README.md`). To make an app castable, add it to `TV_APPS` in `host/index.html` and give it a TV mode and a
+  sender, the way `apps/quiz-noel-2026/` does (`?tv` and `cast.js`).
 - `host/data/data.json` is rebuilt every 15 minutes by `.github/workflows/dashboard-data.yml`. The committed copy
   is a sample; never commit live data.
 - The hub is `index.html`, `station.html`, `hub/`, `404.html` and `manifest.webmanifest`.

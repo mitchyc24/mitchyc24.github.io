@@ -9,6 +9,7 @@
   audio.js    musique et effets sonores synthétisés (aucun fichier audio)
   app.js      le jeu
   backend.js, phones.js, backend/schema.sql   la partie en ligne, quand les joueurs répondent avec leur téléphone
+  cast.js     la diffusion sur un Chromecast : la télé affiche le quiz (index.html?tv), ce téléphone le commande
   play.html, play.css, play.js                la page que les joueurs ouvrent sur leur téléphone
   Les règles communes à toutes les apps sont dans AGENTS.md, à la racine du dépôt.
 -->
@@ -50,6 +51,15 @@
     <h1>Quiz de party <span class="l2">de Noël <b>2026</b></span></h1>
     <p>L'année 2026 au Québec, à Gatineau et à Ottawa, de la culture générale, des drapeaux, l'argot de la Gen Z et des milléniaux, des énigmes en émojis, des défis et des «&nbsp;Qui parmi nous…&nbsp;». Diffusez l'écran sur la télé, montez le son, et que la meilleure équipe gagne!</p>
   </header>
+
+  <section class="card cast" id="cast" hidden>
+    <h2>📺 Sur la télé</h2>
+    <p id="cast-text"></p>
+    <div class="row">
+      <button type="button" class="btn primary" id="cast-btn" hidden>📺 Diffuser sur la télé</button>
+      <button type="button" class="btn ghost" id="cast-earth" hidden>🌍 Remettre Observatory</button>
+    </div>
+  </section>
 
   <section class="card resume" id="resume" hidden>
     <h2>Partie en cours</h2>
@@ -151,6 +161,36 @@
   </section>
 </main>
 
+<!-- ─────────── Télécommande (pendant que la télé affiche le quiz) ─────────── -->
+<main id="remote" class="remote" hidden>
+  <header class="r-head">
+    <span class="r-tv" id="r-tv">📺 La télé</span>
+    <button type="button" class="btn small ghost" id="r-stop">Arrêter la diffusion</button>
+  </header>
+  <section class="r-screen" id="r-screen" aria-live="polite"></section>
+  <div class="r-extra" id="r-extra"></div>
+  <nav class="r-nav" aria-label="Avancer dans le quiz">
+    <button type="button" class="r-btn" data-c="prev" aria-label="Précédent">◀</button>
+    <button type="button" class="r-btn primary" data-c="next" id="r-next">Suivant ▶</button>
+  </nav>
+  <div class="r-tools">
+    <button type="button" class="btn" data-c="scores" id="r-scores">🏆 Pointage à l'écran</button>
+    <button type="button" class="btn" data-c="music" id="r-music">🔊 Musique</button>
+  </div>
+  <details class="card r-board" id="r-board"><summary>Pointage <small>corriger à la main</small></summary><div id="r-board-list"></div></details>
+  <button type="button" class="btn ghost r-quit" data-c="quit">Quitter la partie <small>elle reste sauvegardée</small></button>
+</main>
+
+<!-- ─────────── Télé : en attente d'une partie ─────────── -->
+<section id="tv-wait" class="tv-wait" hidden>
+  <div class="tvw-tree" aria-hidden="true">🎄</div>
+  <h1 class="h-d">Quiz de party <span>de Noël <b>2026</b></span></h1>
+  <div class="tvw-row">
+    <div class="qr" id="tvw-qr"></div>
+    <p>Sur votre téléphone, ouvrez le quiz, choisissez vos réglages et touchez <b>Commencer sur la télé</b>.<br><small id="tvw-url"></small></p>
+  </div>
+</section>
+
 <!-- ─────────── Scène ─────────── -->
 <section id="stage" class="stage" hidden>
   <div class="wrap" id="wrap"><div class="slide" id="slide"></div></div>
@@ -172,6 +212,7 @@
 <script src="audio.js"></script>
 <script src="backend.js"></script>
 <script src="phones.js"></script>
+<script src="cast.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

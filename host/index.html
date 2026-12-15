@@ -206,7 +206,70 @@ addEventListener("storage", (e) => {
 // =====================================================================
 // Phones talk to the TV on a custom channel: {type:"hello"} asks for the current
 // state, {type:"settings"} replaces it. The TV answers with {type:"state"}.
+//
+// The same Cast app also puts other miApps on the TV (see "TV APPS" below), on a
+// second channel, so that one receiver URL serves them all.
 let castCtx = null;
+
+// =====================================================================
+//  TV APPS  (other miApps shown full screen over Observatory)
+// =====================================================================
+// A phone on the miApps channel sends {type:"open", app} to show an app, {type:"close"}
+// to come back to Observatory, and {type:"msg", app, data} to talk to the app. The TV
+// answers {type:"app", app} (the app on screen, or null) and relays what the app says
+// as {type:"msg", app, data}. Inside the frame the app uses postMessage:
+//   TV → app  {miapps: "cast", data}
+//   app → TV  {miapps: <id>, ready: true} | {miapps: <id>, data} | {miapps: <id>, close: true}
+// Only the apps listed here can be opened. ?dev&app=<id> previews one without a Chromecast.
+const MIAPPS_NS = "urn:x-cast:io.github.mitchyc24.miapps";
+const TV_APPS = { "quiz-noel-2026": "../apps/quiz-noel-2026/?tv" };
+let tvApp = null;                // { id, frame, ready, queue }
+function miappsSend(senderId, msg) {   // no senderId: every connected phone
+  if (DEV) { console.info("miapps →", msg); return; }
+  if (!castCtx) return;
+  try { castCtx.sendCustomMessage(MIAPPS_NS, senderId, msg); } catch (e) { console.warn("miapps send", e); }
+}
+function openTvApp(id) {
+  if (!TV_APPS[id]) return;
+  if (tvApp && tvApp.id === id) { miappsSend(undefined, { type: "app", app: id }); return; }
+  closeTvApp(true);
+  const frame = document.createElement("iframe");
+  frame.src = TV_APPS[id];
+  frame.title = id;
+  frame.allow = "autoplay; fullscreen; screen-wake-lock";
+  frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647;background:#000";
+  tvApp = { id, frame, ready: false, queue: [] };
+  document.body.appendChild(frame);
+}
+function closeTvApp(quiet) {
+  if (!tvApp) return;
+  tvApp.frame.remove();
+  tvApp = null;
+  if (!quiet) miappsSend(undefined, { type: "app", app: null });
+}
+function toTvApp(id, data) {
+  if (!tvApp || tvApp.id !== id) return;
+  if (!tvApp.ready) { tvApp.queue.push(data); return; }
+  tvApp.frame.contentWindow.postMessage({ miapps: "cast", data }, location.origin);
+}
+addEventListener("message", (e) => {
+  if (!tvApp || e.source !== tvApp.frame.contentWindow || e.origin !== location.origin) return;
+  const m = e.data || {};
+  if (m.miapps !== tvApp.id) return;
+  if (m.ready) {
+    tvApp.ready = true;
+    const q = tvApp.queue.splice(0);
+    q.forEach((data) => toTvApp(tvApp.id, data));
+    miappsSend(undefined, { type: "app", app: tvApp.id });
+  } else if (m.close) closeTvApp();
+  else if (m.data) miappsSend(undefined, { type: "msg", app: tvApp.id, data: m.data });
+});
+if (DEV) {
+  const id = (location.search.match(/[?&]app=([a-z0-9-]+)/) || [])[1];
+  if (id) { if (document.body) openTvApp(id); else addEventListener("DOMContentLoaded", () => openTvApp(id)); }
+  window.miapps = { open: openTvApp, close: closeTvApp, send: toTvApp };   // for trying it out from the console
+}
+
 if (!DEV && window.cast && cast.framework) {
   try {
     castCtx = cast.framework.CastReceiverContext.getInstance();
@@ -215,9 +278,19 @@ if (!DEV && window.cast && cast.framework) {
       if (m.type === "settings") applySettings(m.settings, "cast");
       else if (m.type === "hello") castSend(ev.senderId);
     });
+    castCtx.addCustomMessageListener(MIAPPS_NS, (ev) => {
+      const m = ev.data || {};
+      if (m.type === "open") openTvApp(m.app);
+      else if (m.type === "close") closeTvApp();
+      else if (m.type === "msg") toTvApp(m.app, m.data);
+      else if (m.type === "hello") miappsSend(ev.senderId, { type: "app", app: tvApp ? tvApp.id : null });
+    });
     const opts = new cast.framework.CastReceiverOptions();
     opts.disableIdleTimeout = true;
-    opts.customNamespaces = { [OBS.NS]: cast.framework.system.MessageType.JSON };
+    opts.customNamespaces = {
+      [OBS.NS]: cast.framework.system.MessageType.JSON,
+      [MIAPPS_NS]: cast.framework.system.MessageType.JSON,
+    };
     castCtx.start(opts);
   } catch (e) { console.warn("cast init", e); castCtx = null; }
 }
@@ -904,7 +977,7 @@ let lastFrame = 0, lastSun = 0, lastStats = 0;
 const frameMs = 1000 / CFG.fpsCap;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (document.hidden || now - lastFrame < frameMs) return;
+  if (document.hidden || tvApp || now - lastFrame < frameMs) return;   // nothing to draw under a TV app
   lastFrame = now;
   if (viewNow() === "epic") {      // nothing to draw in 3D; keep the stats ticking
     if (now - lastStats > 1000) { renderStats(); lastStats = now; }
@@ -938,7 +1011,11 @@ pollSpaceWeather(); setInterval(pollSpaceWeather, 10 * 60000);
 setTimeout(() => { nextTicker(); setInterval(nextTicker, CFG.tickerEverySec * 1000); }, 4000);
 setTimeout(() => { pickHeadline(); setInterval(pickHeadline, CFG.headlineEverySec * 1000); }, 6000);
 setInterval(renderFoot, 60000);
-setTimeout(() => location.reload(), CFG.reloadEveryMin * 60000);
+function reloadLater() {        // never in the middle of a TV app: try again in half an hour
+  if (tvApp) { setTimeout(reloadLater, 30 * 60000); return; }
+  location.reload();
+}
+setTimeout(reloadLater, CFG.reloadEveryMin * 60000);
 startWikiStream();
 requestAnimationFrame(frame);
 </script>
