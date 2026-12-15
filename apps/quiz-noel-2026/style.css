@@ -550,6 +550,67 @@ html[data-theme="snow"] .panel .btn.danger { color: #b3261e; }
 .portrait .s-final .win { font-size: 6em; }
 .portrait .sleigh { font-size: 3.4em; }
 
+/* ── Diffusion sur la télé (cast.js) ── */
+.cast-note { display: block; color: var(--accent); margin-bottom: 4px; }
+
+/* La télécommande, sur le téléphone, pendant que la télé affiche le quiz */
+.remote { position: relative; z-index: 2; max-width: 620px; margin: 0 auto; padding: 40px 14px calc(18vh + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.r-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.r-tv { font-weight: 900; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-screen { background: var(--sheet); border: 1px solid var(--card-b); border-radius: 20px; padding: 16px; box-shadow: var(--shadow); min-height: 9em; overflow-wrap: anywhere; }
+.r-screen p { margin: 6px 0; }
+.r-where { color: var(--ink2); font-size: .92rem; font-weight: 800; }
+.r-big { font: 700 2rem/1.1 var(--font-d); margin: 6px 0; }
+.r-q { font-size: 1.25rem; font-weight: 900; line-height: 1.3; }
+.r-emoji { font-size: 2.6rem; letter-spacing: .08em; }
+.r-note { color: var(--ink2); font-size: .92rem; }
+.r-code { font-size: 1.6rem; font-weight: 900; } .r-code b { letter-spacing: .14em; color: var(--accent); }
+.r-chips { display: flex; flex-wrap: wrap; gap: 6px; font-size: 6px; }
+.r-team { border-left: 4px solid var(--c); padding-left: 10px; }
+.r-opts { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.r-opts li { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; border-radius: 12px; background: var(--btn); }
+.r-opts li span { font-weight: 900; color: var(--ink2); }
+.r-opts.shown li.good { background: var(--good); color: #062b16; }
+.r-opts.shown li.good span { color: inherit; }
+.r-ans { font-size: 1.2rem; font-weight: 900; padding: 8px 12px; border-radius: 12px; background: var(--btn); filter: blur(9px); user-select: none; }
+.r-ans.shown { filter: none; background: var(--good); color: #062b16; user-select: auto; }
+.r-peek { margin-top: 10px; }
+.r-rank { margin: 6px 0 0; padding: 0; list-style: none; counter-reset: rk; display: grid; gap: 6px; }
+.r-rank li { counter-increment: rk; display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--btn); border-left: 5px solid var(--c); font-weight: 900; }
+.r-rank li span::before { content: counter(rk) ". "; color: var(--ink2); }
+.r-extra:empty { display: none; }
+.r-extra > .btn { width: 100%; min-height: 52px; font-size: 1.1rem; }
+.r-ask { margin: 0 0 8px; font-weight: 900; text-align: center; }
+.r-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.r-award { min-height: 56px; padding: 8px 10px; border-radius: 16px; border: 3px solid var(--c, var(--card-b)); background: var(--sheet); color: var(--ink); font-weight: 900; font-size: 1.02rem; }
+.r-award.on { background: var(--c, var(--btn)); color: #fff; }
+.r-award.none.on { background: var(--btn); color: var(--ink); }
+.r-nav { display: grid; grid-template-columns: 1fr 2.6fr; gap: 10px; }
+.r-btn { min-height: 84px; border-radius: 22px; border: 1px solid var(--card-b); background: var(--panel); color: var(--ink); font-weight: 900; font-size: 1.5rem; box-shadow: var(--shadow); }
+.r-btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-size: 1.35rem; }
+.r-btn:active { transform: translateY(2px); }
+.r-btn:disabled, .remote .btn:disabled { opacity: .45; cursor: default; }
+.r-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.r-tools .btn.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.r-tools .btn.off { opacity: .6; }
+.r-board { margin: 0; }
+.r-board summary { min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 900; cursor: pointer; }
+.r-quit { align-self: center; }
+
+/* La télé (index.html?tv, dans le récepteur Cast) : pas de barre ni de curseur, et l'écran d'attente */
+body.tv .bar, body.tv .redraw { display: none; }
+body.tv .panel { zoom: 1.5; }
+body.tv .panel .adj, body.tv .panel .foot, body.tv .panel > .note { display: none; }
+body.tv, body.tv * { cursor: none !important; }
+.tv-wait { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 6vh 8vw 24vh; }
+.tvw-tree { font-size: 12vh; line-height: 1; filter: drop-shadow(0 0 3vh rgba(245, 196, 81, .55)); animation: sway 4s ease-in-out infinite; }
+.tv-wait h1 { font-size: 13vh; }
+.tv-wait h1 span { display: block; } .tv-wait h1 b { color: var(--accent); }
+.tvw-row { display: flex; align-items: center; gap: 4vw; max-width: 80vw; }
+.tvw-row .qr { flex: none; width: 26vh; height: 26vh; padding: 2vh; border-radius: 2.4vh; }
+.tvw-row p { margin: 0; font-size: 3.6vh; text-align: left; line-height: 1.35; }
+.tvw-row small { font-size: .8em; }
+
 @media (max-width: 480px) {
   .bar { gap: 5px; padding-left: 6px; padding-right: 6px; }
   .bar button { padding: 6px 8px; font-size: .95rem; }
@@ -558,6 +619,6 @@ html[data-theme="snow"] .panel .btn.danger { color: #b3261e; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .s, .hero-tree, .s-title .tree, .orn, .sleigh, .start, .bulb, .tap, .wait, .suspense .opt.in { animation: none !important; }
+  .s, .hero-tree, .tvw-tree, .s-title .tree, .orn, .sleigh, .start, .bulb, .tap, .wait, .suspense .opt.in { animation: none !important; }
   .sleigh { display: none; }
 }

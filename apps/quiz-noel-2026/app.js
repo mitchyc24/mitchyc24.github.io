@@ -4,6 +4,8 @@
   L'animateur fait avancer les diapos et indique quelle équipe a répondu en premier; l'app tient le compte.
   Avec les téléphones (phones.js), la partie vit en ligne : chaque joueur répond sur son appareil, et n'importe
   quel navigateur qui a le lien de l'animateur peut servir d'écran ou de télécommande.
+  Diffusé sur un Chromecast (cast.js), le quiz tourne sur la télé en mode télé (?tv) et le téléphone devient la
+  télécommande : voir « Télé (Chromecast) » plus bas.
 */
 (function () {
   "use strict";
@@ -12,6 +14,8 @@
   const A = window.QuizAudio;
   const P = window.QuizPhones;
   const PHONES_OK = !!(P && P.available);
+  const C = window.QuizCast;
+  const TV = /[?&]tv(?:&|$)/.test(location.search);   // cette page est l'écran de la télé (dans le récepteur Cast)
   const CATS = window.QUIZ_CATEGORIES;
   const QS = window.QUIZ_QUESTIONS;
   const FLAGS = window.QUIZ_FLAGS || {};
@@ -81,6 +85,7 @@
   let steps = [];
 
   const setup = $("#setup"), stage = $("#stage"), wrap = $("#wrap"), slide = $("#slide"), overlay = $("#overlay");
+  const remoteEl = $("#remote"), tvWait = $("#tv-wait");
 
   /* ── Drapeaux : l'image de flagcdn.com, ou le dessin de secours si elle ne se charge pas ── */
   const hasFlag = (q) => !!(q.f && (FLAG_CODES[q.f] || FLAGS[q.f]));
@@ -506,7 +511,7 @@
     });
 
     $("#start").addEventListener("click", startGame);
-    $("#resume-go").addEventListener("click", () => { G = store.get("game", null); if (G) enterStage(); });
+    $("#resume-go").addEventListener("click", () => { G = store.get("game", null); if (G) play(); });
     $("#resume-drop").addEventListener("click", () => { store.del("game"); refreshResume(); });
   }
   /* ═════════ Partie ═════════ */
@@ -516,7 +521,7 @@
     if (S.phones && PHONES_OK) {   // les joueurs arriveront par leur téléphone : chacun pour soi
       G = { v: 1, timer: S.timer, double: S.double, teams: [], rounds, pos: 0, revealed: {}, awards: {}, adjust: [], seenTeams: false, done: false,
         phones: true, room: P.newCode(), key: P.secret(16), answers: {}, locked: null, rev: 0 };
-      enterStage();
+      play();
       return;
     }
     let teams = [];
@@ -528,7 +533,11 @@
       }));
     }
     G = { v: 1, timer: S.timer, double: S.double, teams, rounds, pos: 0, revealed: {}, awards: {}, adjust: teams.map(() => 0), seenTeams: false, done: false };
-    enterStage();
+    play();
+  }
+  /* Une partie prête : sur la télé si ce téléphone y est connecté, sinon sur cet écran. */
+  function play() {
+    if (castOn()) toTv(); else enterStage();
   }
 
   function stepsOf(g) {
@@ -569,7 +578,7 @@
   }
   const scores = () => scoresOf(G);
   const cur = () => steps[G.pos];
-  const saveG = () => { store.set("game", G); if (G.phones) Net.push(); };
+  const saveG = () => { store.set("game", G); if (G.phones) Net.push(); castStatus(); };
   const scored = () => G.teams.length > 0 || !!G.phones;
   function markUsed(id) {
     const u = store.get("used", []);
@@ -611,7 +620,7 @@
   function enterStage() {
     steps = stepsOf(G);
     G.pos = clamp(G.pos, 0, steps.length - 1);
-    setup.hidden = true; stage.hidden = false;
+    setup.hidden = true; tvWait.hidden = true; stage.hidden = false;
     document.body.classList.add("playing");
     $("#music-test").textContent = "▶ Écouter";
     fit(); preloadFlags(G);
@@ -628,12 +637,13 @@
     Net.stop();
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-    stage.hidden = true; setup.hidden = false;
+    stage.hidden = true; setup.hidden = TV; tvWait.hidden = !TV;
     document.body.classList.remove("playing");
     slide.innerHTML = "";
     drawn = null;
-    renderTeams(); renderUsed(); renderSummary(); refreshResume();
+    renderTeams(); renderUsed(); renderSummary(); refreshResume(); renderCast();
     window.scrollTo(0, 0);
+    castStatus();
   }
 
   /* ── Diapos ── */
@@ -660,7 +670,7 @@
     const bits = [plural(G.rounds.length, "manche"), plural(n, "question")];
     if (G.teams.length) bits.push(G.teams.length + " équipes");
     show("title", '<div class="tree">🎄</div><h1 class="h-d"><span>Quiz de party</span><span>de Noël <b>2026</b></span></h1>' +
-      '<p class="sub">' + bits.join(" · ") + '</p><p class="tap">Espace ou → pour commencer</p>', dir);
+      '<p class="sub">' + bits.join(" · ") + '</p><p class="tap">' + (TV ? "Touchez «\u00a0Commencer\u00a0» sur votre téléphone" : "Espace ou → pour commencer") + "</p>", dir);
     setDuck(1);
   }
 
@@ -684,7 +694,7 @@
     grid.className = "lob-grid" + (n > 24 ? " lots" : n > 12 ? " many" : "");
     grid.innerHTML = G.teams.map((t) => playerChip(t, fresh && fresh.includes(t.pid) ? " new" : "")).join("");
     $(".lob-tap", slide).textContent = Net.status === "error" ? "Connexion à la partie en ligne impossible… nouvel essai en cours"
-      : Net.status !== "open" ? "Ouverture de la salle…" : n ? "Espace ou → quand tout le monde est là" : "Scannez le code avec l'appareil photo de votre téléphone";
+      : Net.status !== "open" ? "Ouverture de la salle…" : n ? (TV ? "Touchez «\u00a0Suivant\u00a0» sur le téléphone de l'animateur quand tout le monde est là" : "Espace ou → quand tout le monde est là") : "Scannez le code avec l'appareil photo de votre téléphone";
   }
   /* Des joueurs sont arrivés, ont changé de nom, ou des réponses sont entrées. */
   function phonesChanged(fresh) {
@@ -1047,6 +1057,7 @@
     }
     btn.textContent = label;
     $('[data-act="scores"]', stage).hidden = !G.teams.length;
+    castStatus();
   }
 
   /* ═════════ Partie en ligne (téléphones) ═════════
@@ -1240,11 +1251,12 @@
     if (A.musicPlaying) A.stopMusic();
     else { if (!S.music) { S.music = 50; saveS(); $("#music").value = 50; $("#music-val").textContent = "50 %"; } A.setMusicVolume(S.music / 100); A.startMusic(); A.duck(duckLevel); }
     updateMusicButton();
+    castStatus();
   }
 
   /* ── Superpositions ── */
   let overlayKind = null;
-  function closeOverlay() { overlay.hidden = true; overlay.innerHTML = ""; overlayKind = null; }
+  function closeOverlay() { overlay.hidden = true; overlay.innerHTML = ""; overlayKind = null; castStatus(); }
   function openScores() {
     if (!G.teams.length) return;
     const sc = scores();
@@ -1255,6 +1267,15 @@
       '<button type="button" class="adj" data-t="' + i + '" data-d="1" aria-label="Ajouter un point">+</button></div>').join("") +
       '<p class="note">Les boutons + et − corrigent le pointage à la main.</p><div class="foot"><button type="button" class="btn primary" data-do="close">Fermer</button></div></div>';
     overlay.hidden = false;
+    castStatus();
+  }
+  /* Corrige le pointage à la main : d = +1 ou −1 pour l'équipe t. */
+  function adjust(t, d) {
+    if (!G.teams[t] || (d !== 1 && d !== -1) || scores()[t] + d < 0) return;
+    G.adjust[t] += d; saveG(); A.play(d > 0 ? "ding" : "undo");
+    const sc = scores();
+    $$(".prow .pts", overlay).forEach((p, i) => { p.textContent = sc[i]; });
+    $$(".mini span", slide).forEach((sp) => { $("b", sp).textContent = sc[+sp.dataset.t]; });
   }
   function openMenu() {
     overlayKind = "menu";
@@ -1263,6 +1284,7 @@
       (G.teams.length ? '<button type="button" class="btn" data-do="scores">🏆 Pointage</button>' : "") +
       '<button type="button" class="btn" data-do="music">' + (A.musicPlaying ? "🔇 Couper la musique" : "🔊 Remettre la musique") + "</button>" +
       '<button type="button" class="btn" data-do="full">⛶ Plein écran</button>' +
+      (!TV && C && (C.state === "idle" || C.state === "on") ? '<button type="button" class="btn" data-do="cast">📺 Continuer sur la télé</button>' : "") +
       (G.phones ? '<button type="button" class="btn" data-do="join">📱 Faire entrer un joueur</button><button type="button" class="btn" data-do="remote">🔗 Animer depuis un autre appareil</button>' : "") +
       '<button type="button" class="btn danger" data-do="quit">Quitter la partie</button></div>' +
       '<p class="note">La partie est sauvegardée : vous pourrez la reprendre.</p></div>';
@@ -1282,15 +1304,7 @@
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) { closeOverlay(); return; }
     const adj = e.target.closest(".adj");
-    if (adj) {
-      const t = +adj.dataset.t, d = +adj.dataset.d;
-      if (scores()[t] + d < 0) return;
-      G.adjust[t] += d; saveG(); A.play(d > 0 ? "ding" : "undo");
-      $$(".prow .pts", overlay).forEach((p, i) => { p.textContent = scores()[i]; });
-      const sc = scores();
-      $$(".mini span", slide).forEach((sp) => { $("b", sp).textContent = sc[+sp.dataset.t]; });
-      return;
-    }
+    if (adj) { adjust(+adj.dataset.t, +adj.dataset.d); return; }
     const b = e.target.closest("[data-do]"); if (!b) return;
     const act = b.dataset.do;
     if (act === "close") closeOverlay();
@@ -1298,6 +1312,7 @@
     else if (act === "music") { toggleMusic(); closeOverlay(); }
     else if (act === "full") { toggleFullscreen(); closeOverlay(); }
     else if (act === "join" || act === "remote") openLink(act);
+    else if (act === "cast") { closeOverlay(); if (castOn()) moveToTv(); else { moveOnConnect = true; C.request(); } }
     else if (act === "quit") quit(false);
   });
 
@@ -1330,6 +1345,16 @@
     if (cur().t !== "q" && cur().t !== "final" && cur().t !== "lobby") next();   // comme un diaporama : un clic fait avancer (sauf sur une question)
   });
   document.addEventListener("keydown", (e) => {
+    if (remote && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {   // un clavier sur la télécommande
+      const k = e.key;
+      if (k === " " || k === "ArrowRight" || k === "PageDown") { e.preventDefault(); if (!e.repeat) cmd("next"); }
+      else if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); if (!e.repeat) cmd("prev"); }
+      else if (/^[0-9]$/.test(k)) cmd("award", { a: +k - 1 });
+      else if (k.toLowerCase() === "c") cmd("chrono");
+      else if (k.toLowerCase() === "m") cmd("music");
+      else if (k.toLowerCase() === "p") cmd("scores");
+      return;
+    }
     if (stage.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (overlayKind) {
@@ -1346,11 +1371,295 @@
     else if (k === "Escape") openMenu();
   });
 
+  /* ═════════ Télé (Chromecast) ═════════
+     Diffusé sur un Chromecast, le quiz s'ouvre dans le récepteur d'Observatory (host/index.html), dans un cadre, en
+     mode télé (?tv). La partie vit alors sur la télé : elle anime les diapos, joue la musique et compte les points.
+     Le téléphone qui a lancé la diffusion devient la télécommande. Les messages passent par cast.js et le récepteur :
+       téléphone → télé  {t: "hello"}                  redemande l'état
+                         {t: "start", game, opts}     joue cette partie (opts : music, sfx, voice, theme)
+                         {t: "cmd", c, a?, d?}        next, prev, award (a : l'équipe, -1 : personne), chrono, music,
+                                                      scores (le pointage à l'écran), adjust (a : l'équipe, d : ±1), redraw, quit
+       télé → téléphone  {t: "status", playing, game, ui}   après chaque changement ; ui : ce que la partie ne garde pas
+                                                      (libellé du bouton Suivant, musique, pointage affiché…)
+     Avec les téléphones des joueurs, c'est la télé qui tient la salle en ligne (Net), pas la télécommande. */
+  const validGame = (g) => !!(g && g.v === 1 && Array.isArray(g.rounds) && Array.isArray(g.teams) && g.rounds.every((rd) => rd.qs.every((e) => QBY[e.id])));
+  let statusTimer = 0;
+  function castStatus() {
+    if (!TV) return;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(sendStatus, 60);
+  }
+  function tvPost(m) { try { parent.postMessage(Object.assign({ miapps: APP_ID }, m), location.origin); } catch (e) { /* pas de récepteur */ } }
+  function sendStatus() {
+    const playing = !!G && !stage.hidden, st = playing && cur();
+    // Les réponses des téléphones restent sur la télé (un message Cast est limité à 64 Ko) : on envoie les points
+    // et le nombre de réponses à la question en cours.
+    const game = G && G.phones ? Object.assign({}, G, { answers: {} }) : G;
+    let ans = null;
+    if (playing && G.phones && st.t === "q") { const a = (G.answers || {})[qInfo(st).key] || {}; ans = G.teams.filter((t) => a[t.pid] != null).length; }
+    tvPost({ data: { t: "status", playing, game, ui: playing ? {
+      label: $("#btn-next").textContent, music: A.musicPlaying, scores: overlayKind === "scores", busy, chronoStarted, sc: scores(), ans
+    } : null } });
+  }
+  function tvInit() {
+    document.body.classList.add("tv");
+    setup.hidden = true; tvWait.hidden = false;
+    const url = location.href.split(/[?#]/)[0];
+    $("#tvw-url").textContent = url.replace(/^https?:\/\//, "");
+    P.qr(url).then((svg) => { $("#tvw-qr").innerHTML = svg; }).catch(() => { $("#tvw-qr").hidden = true; });
+    window.addEventListener("message", (e) => {
+      if (e.source !== window.parent || e.origin !== location.origin) return;
+      const m = e.data;
+      if (m && m.miapps === "cast" && m.data) onTv(m.data);
+    });
+    tvPost({ ready: true });
+    castStatus();
+  }
+  function onTv(d) {
+    if (d.t === "hello") castStatus();
+    else if (d.t === "start") {
+      if (!validGame(d.game)) return;
+      if (!stage.hidden) quit(false);
+      const o = d.opts || {};
+      if (o.music != null) S.music = clamp(+o.music || 0, 0, 100);
+      if (o.sfx != null) S.sfx = !!o.sfx;
+      if (o.voice != null) S.voice = !!o.voice;
+      if (THEMES.some((t) => t[0] === o.theme)) S.theme = o.theme;
+      saveS(); applyTheme();
+      G = d.game; store.set("game", G);
+      enterStage();
+    } else if (d.t === "cmd") tvCmd(d);
+  }
+  function tvCmd(d) {
+    if (stage.hidden || !G) return;
+    const c = d.c, a = Number.isInteger(d.a) ? d.a : null;
+    if (c === "next" || c === "prev") { if (overlayKind) closeOverlay(); if (c === "next") next(); else prev(); }
+    else if (c === "award" && a != null) award(a);
+    else if (c === "chrono") startChrono();
+    else if (c === "music") toggleMusic();
+    else if (c === "scores") { if (overlayKind === "scores") closeOverlay(); else openScores(); }
+    else if (c === "adjust" && a != null) adjust(a, d.d);
+    else if (c === "redraw") { if (cur().t === "teams" && !Object.keys(G.awards).length) redraw(); }
+    else if (c === "quit") quit(false);
+    castStatus();
+  }
+
+  /* ── Télécommande : ce téléphone commande le quiz qui tourne sur la télé ── */
+  let remote = false, tvUi = null, peek = false, peekAt = -1, moveOnConnect = false, waitGid = "", waitUntil = 0, castNote = "", remoteLock = null;
+  const castOn = () => !TV && !!C && C.state === "on";
+  function cmd(c, extra) {
+    if (!castOn()) return;
+    C.send(Object.assign({ t: "cmd", c }, extra || {}));
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) { /* tant pis */ }
+  }
+  /* Envoie la partie G à la télé, et passe en télécommande. */
+  function toTv() {
+    G.gid = G.gid || P.secret(4);            // pour reconnaître cette partie dans les états qui reviennent de la télé
+    waitGid = G.gid; waitUntil = Date.now() + 8000;
+    store.set("game", G);
+    castNote = "";
+    C.send({ t: "start", game: G, opts: { music: S.music, sfx: S.sfx, voice: S.voice, theme: S.theme } });
+    tvUi = null;
+    enterRemote();
+  }
+  /* La partie en cours sur cet écran continue sur la télé. */
+  function moveToTv() {
+    moveOnConnect = false;
+    if (stage.hidden || !G) return;
+    quit(false);
+    toTv();
+  }
+  function remoteAwake() {
+    if (!remote || !("wakeLock" in navigator)) return;
+    navigator.wakeLock.request("screen").then((l) => { remoteLock = l; }).catch(() => {});
+  }
+  function enterRemote() {
+    remote = true; peek = false;
+    setup.hidden = true; remoteEl.hidden = false;
+    document.body.classList.add("remote-on");
+    window.scrollTo(0, 0);
+    remoteAwake();
+    renderRemote();
+  }
+  function leaveRemote(note) {
+    if (!remote) return;
+    remote = false; tvUi = null;
+    remoteEl.hidden = true; setup.hidden = false;
+    document.body.classList.remove("remote-on");
+    if (remoteLock) { remoteLock.release().catch(() => {}); remoteLock = null; }
+    castNote = note || "";
+    drawn = null;
+    renderTeams(); renderUsed(); renderSummary(); refreshResume(); renderCast();
+    window.scrollTo(0, 0);
+  }
+  function onStatus(d) {
+    if (waitGid) {             // une partie vient de partir : on ignore les états d'avant, le temps qu'elle arrive
+      if (d.playing && d.game && d.game.gid === waitGid) waitGid = "";
+      else if (Date.now() < waitUntil) return;
+      else waitGid = "";
+    }
+    if (moveOnConnect) { if (!stage.hidden) { moveToTv(); return; } moveOnConnect = false; }
+    if (!stage.hidden) return;   // cette page joue sa propre partie : on n'y touche pas
+    const g = validGame(d.game) ? d.game : null;
+    if (g) {
+      store.set("game", g);      // pour la reprendre ici si la diffusion s'arrête
+      for (const key of Object.keys(g.revealed || {})) {
+        const [r, i] = key.split("-").map(Number), ent = g.rounds[r] && g.rounds[r].qs[i];
+        if (ent) markUsed(ent.id);
+      }
+    }
+    if (d.playing && g) {
+      G = g; steps = stepsOf(G); G.pos = clamp(G.pos, 0, steps.length - 1);
+      tvUi = d.ui || {};
+      if (!remote) enterRemote(); else renderRemote();
+    } else if (remote) leaveRemote(g && g.done ? "Partie terminée. Joyeux Noël!" : "");
+    else refreshResume();
+  }
+  function castInit() {
+    if (!C) return;
+    C.on((kind, data) => {
+      if (kind === "state") {
+        if (C.state === "idle" || C.state === "none") { moveOnConnect = false; if (remote) leaveRemote("La diffusion s'est arrêtée. La partie est sauvegardée : reprenez-la ici, ou rediffusez-la."); }
+        renderCast();
+      } else if (kind === "app") {
+        if (C.app === APP_ID) C.send({ t: "hello" });
+        else if (remote) leaveRemote("La télé est revenue à Observatory. La partie est sauvegardée.");
+        renderCast();
+      } else if (kind === "msg" && data.t === "status") onStatus(data);
+    });
+    $("#cast-btn").addEventListener("click", () => { if (castOn()) C.stop(); else C.request(); });
+    $("#cast-earth").addEventListener("click", () => C.close());
+    $("#r-stop").addEventListener("click", () => C.stop());
+    remoteEl.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b || b.disabled) return;
+      if (b.dataset.r === "peek") { peek = !peek; renderRemote(); return; }
+      const c = b.dataset.c; if (!c) return;
+      if (c === "quit" && !window.confirm("Quitter la partie? Elle reste sauvegardée sur ce téléphone et sur la télé.")) return;
+      const extra = {};
+      if (b.dataset.a != null) extra.a = +b.dataset.a;
+      if (b.dataset.d != null) extra.d = +b.dataset.d;
+      cmd(c, extra);
+    });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) remoteAwake(); });
+    renderCast();
+  }
+  function renderCast() {
+    if (TV || !C) return;
+    const st = C.state, on = st === "on", btn = $("#cast-btn");
+    $("#cast").hidden = st === "pending";
+    btn.hidden = st === "none" || st === "pending";
+    btn.disabled = st === "connecting";
+    btn.textContent = on ? "Arrêter la diffusion" : st === "connecting" ? "Connexion…" : "📺 Diffuser sur la télé";
+    btn.classList.toggle("primary", !on); btn.classList.toggle("ghost", on);
+    $("#cast-earth").hidden = !(on && C.app === APP_ID);
+    let text;
+    if (st === "none") text = "Pour diffuser le quiz sur un Chromecast, ouvrez cette page dans Chrome, sur Android ou sur un ordinateur. Sinon, diffusez simplement l'écran de cet appareil.";
+    else if (on) text = "Connecté à <b>" + esc(C.device) + "</b>. Touchez «\u00a0Commencer sur la télé\u00a0»\u00a0: les questions, la musique et le pointage passent sur la télé, et ce téléphone devient la télécommande.";
+    else if (st === "connecting") text = "Connexion à la télé…";
+    else text = (C.noDevices ? "Aucun Chromecast trouvé sur ce réseau pour l'instant. " : "") + "Diffusez le quiz sur un Chromecast : la télé affiche les questions et joue la musique, et ce téléphone devient la télécommande.";
+    $("#cast-text").innerHTML = (castNote ? '<b class="cast-note">' + esc(castNote) + "</b> " : "") + text;
+    $("#start").textContent = on ? "Commencer sur la télé 📺" : "Commencer le quiz 🎅";
+    $("#resume-go").textContent = on ? "Reprendre sur la télé 📺" : "Reprendre la partie";
+  }
+
+  /* L'écran de la télécommande : où en est la télé, la question et sa réponse, et les boutons qui conviennent. */
+  const remoteScores = () => (tvUi && Array.isArray(tvUi.sc) && tvUi.sc.length === G.teams.length ? tvUi.sc : scoresOf(G));
+  function rankHtml() {
+    const sc = remoteScores();
+    return '<ol class="r-rank">' + G.teams.map((t, i) => [t, sc[i]]).sort((a, b) => b[1] - a[1]).map(([t, s]) =>
+      '<li style="--c:' + t.color + '"><span>' + t.emoji + " " + esc(t.name) + "</span><b>" + s + "</b></li>").join("") + "</ol>";
+  }
+  function renderRemote() {
+    if (!remote) return;
+    $("#r-tv").textContent = "📺 " + ((C && C.device) || "La télé");
+    const scr = $("#r-screen"), extra = $("#r-extra"), board = $("#r-board");
+    const ready = !!(tvUi && G && steps.length);
+    $$(".r-nav button, .r-tools button, .r-quit", remoteEl).forEach((b) => { b.disabled = !ready; });
+    if (!ready) {
+      scr.innerHTML = '<p class="r-where">Ouverture du quiz sur la télé…</p>';
+      extra.innerHTML = ""; board.hidden = true;
+      return;
+    }
+    const st = steps[G.pos];
+    if (peekAt !== G.pos) { peek = false; peekAt = G.pos; }
+    $("#r-next").textContent = tvUi.label || "Suivant ▶";
+    $('[data-c="prev"]', remoteEl).disabled = G.pos === 0;
+    const music = $("#r-music");
+    music.textContent = tvUi.music ? "🔊 Musique" : "🔇 Musique";
+    music.classList.toggle("off", !tvUi.music);
+    const sb = $("#r-scores");
+    sb.hidden = !G.teams.length;
+    sb.classList.toggle("on", !!tvUi.scores);
+    sb.textContent = tvUi.scores ? "🏆 Cacher le pointage" : "🏆 Pointage à l'écran";
+
+    let where = "", body = "", ex = "";
+    const nQ = G.rounds.reduce((s, rd) => s + rd.qs.length, 0);
+    if (st.t === "title") {
+      where = "Écran titre";
+      body = '<h2 class="r-big">Quiz de party de Noël 2026</h2><p>' + plural(G.rounds.length, "manche") + " · " + plural(nQ, "question") + "</p>";
+    } else if (st.t === "lobby") {
+      where = "Salle d'attente";
+      body = '<p class="r-code">Code <b>' + esc(G.room || "") + "</b></p><p>" + (G.teams.length ? plural(G.teams.length, "joueur") : "Personne pour l'instant") + "</p>" +
+        '<div class="r-chips">' + G.teams.map((t) => playerChip(t)).join("") + "</div>";
+    } else if (st.t === "teams") {
+      where = "Les équipes";
+      body = G.teams.map((t) => '<p class="r-team" style="--c:' + t.color + '"><b>' + t.emoji + " " + esc(t.name) + "</b> " + esc(t.members.join(", ")) + "</p>").join("");
+      if (!Object.keys(G.awards).length) ex = '<button type="button" class="btn" data-c="redraw">🎲 Rebrasser les équipes</button>';
+    } else if (st.t === "round") {
+      const rd = G.rounds[st.r], cat = rd.cat && CBY[rd.cat], R = G.rounds.length;
+      where = "Manche " + (st.r + 1) + " / " + R;
+      body = '<h2 class="r-big">' + (cat ? cat.icon + " " + esc(cat.name) : R > 1 && st.r === R - 1 ? "La grande finale" : st.r === 0 ? "C'est parti!" : "Pot-pourri des Fêtes") + "</h2><p>" + plural(rd.qs.length, "question") + "</p>";
+    } else if (st.t === "q") {
+      const { rd, ent, q, type, key, pts, cat } = qInfo(st), rev = !!G.revealed[key], show = rev || peek;
+      where = (G.rounds.length > 1 ? "Manche " + (st.r + 1) + " · " : "") + "Question " + (st.i + 1) + " / " + rd.qs.length + " · " + cat.icon + " " + esc(cat.name) +
+        (scored() && pts > 1 ? " · ★ " + pts + " points" : "");
+      if (type === "quiz") {
+        body = '<p class="r-q">' + esc(q.q) + "</p>" + (hasFlag(q) ? '<p class="r-note">🏳️ Le drapeau est à l\'écran</p>' : "") +
+          '<ol class="r-opts' + (show ? " shown" : "") + '">' + ent.perm.map((src, k) => '<li class="' + (src === 0 ? "good" : "") + '"><span>' + "ABCD"[k] + "</span>" + esc(q.o[src]) + "</li>").join("") + "</ol>";
+        if (G.phones) {
+          const n = tvUi.ans || 0;
+          body += '<p class="r-note">📱 ' + n + " / " + G.teams.length + (n > 1 ? " réponses" : " réponse") + (G.locked === key ? " · ⏰ temps écoulé" : "") + "</p>";
+        }
+      } else if (type === "emoji") {
+        body = '<p class="r-q r-emoji">' + q.e + "</p><p>" + ASK[q.k].replace(/<\/?b>/g, "") + '</p><p class="r-ans' + (show ? " shown" : "") + '">' + esc(q.a) + "</p>";
+      } else if (type === "qui") {
+        body = '<p class="r-q">Qui parmi nous… ' + esc(q.q) + "</p>";
+      } else {
+        body = '<p class="r-q">🎯 ' + esc(q.q) + "</p><p>" + esc(q.d) + "</p>" + (q.m ? '<p class="r-note">🧰 ' + esc(q.m) + "</p>" : "");
+      }
+      if (!rev && (type === "quiz" || type === "emoji")) body += '<button type="button" class="btn small ghost r-peek" data-r="peek">' + (peek ? "🙈 Cacher la réponse" : "👁 Voir la réponse (pour vous)") + "</button>";
+      if (type === "defi" && q.s && !rev) ex = '<button type="button" class="btn" data-c="chrono">' + (tvUi.chronoStarted ? "↺ Relancer le chrono" : "⏱ Lancer le chrono · " + q.s + " s") + "</button>";
+      if (rev && G.teams.length && pts > 0 && !(G.phones && type === "quiz")) {
+        const aw = G.awards[key];
+        ex = '<p class="r-ask">' + (type === "defi" ? "Qui remporte le défi?" : "Qui a répondu en premier?") + '</p><div class="r-awards">' +
+          G.teams.map((t, i) => '<button type="button" class="r-award' + (aw === i ? " on" : "") + '" data-c="award" data-a="' + i + '" style="--c:' + t.color + '">' + t.emoji + " " + esc(t.name) + "</button>").join("") +
+          '<button type="button" class="r-award none' + (aw === -1 ? " on" : "") + '" data-c="award" data-a="-1">Personne</button></div>';
+      }
+    } else if (st.t === "scores") {
+      where = "Pointage après la manche " + (st.r + 1);
+      body = G.teams.length ? rankHtml() : "<p>Aucun joueur pour l'instant.</p>";
+    } else {
+      where = "Finale";
+      body = G.teams.length ? rankHtml() : '<h2 class="r-big">Joyeux Noël!</h2>';
+    }
+    scr.innerHTML = '<p class="r-where">' + where + "</p>" + body;
+    extra.innerHTML = ex;
+
+    board.hidden = !G.teams.length;
+    if (G.teams.length) {
+      const sc = remoteScores();
+      $("#r-board-list").innerHTML = G.teams.map((t, i) => '<div class="prow" style="--c:' + t.color + '"><span class="em">' + t.emoji + '</span><span class="nm">' + esc(t.name) + "</span>" +
+        '<button type="button" class="adj" data-c="adjust" data-a="' + i + '" data-d="-1" aria-label="Retirer un point à ' + esc(t.name) + '">−</button><span class="pts">' + sc[i] + "</span>" +
+        '<button type="button" class="adj" data-c="adjust" data-a="' + i + '" data-d="1" aria-label="Ajouter un point à ' + esc(t.name) + '">+</button></div>').join("");
+    }
+  }
+
   /* ── Départ ── */
   let resizeTimer = 0;
   function onResize() { snow.size(); fx.size(); fit(); clearTimeout(resizeTimer); resizeTimer = setTimeout(buildLights, 150); }
   window.addEventListener("resize", onResize);
   buildLights(); fx.size(); snow.size(); applyTheme();
   initSetup();
-  adoptHostLink();
+  if (TV) tvInit();
+  else { adoptHostLink(); castInit(); }
 })();

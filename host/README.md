@@ -14,7 +14,7 @@ than `apps/observatory/` because `https://mitchyc24.github.io/host/` is the rece
 .github/workflows/dashboard-data.yml   cron + Pages deploy (no commits)
 .github/workflows/check-data.yml       runs the builder on a branch when it changes; one warning per dead feed
 .github/scripts/build_data.py          fetches news, on-this-day, GEO belt, markets
-host/index.html                        the receiver (the TV)
+host/index.html                        the receiver (the TV); also shows other miApps (see "Other miApps on the TV")
 host/remote.html, remote.js            the controls: Cast button, language, news, stats, theme
 host/settings.js                       settings shared by both: defaults, validation, every UI string
 host/cast.html                         old launcher address; redirects to remote.html
@@ -58,6 +58,20 @@ How a change reaches the screen:
   reach the TV; the page says so.
 
 `?theme=light|dark` in the receiver URL still overrides the theme setting.
+
+## Other miApps on the TV
+
+The same Cast app also shows other miApps full screen, so one receiver URL serves them all and the Cast console
+never needs a second app. A phone talks to the TV on a second channel, `urn:x-cast:io.github.mitchyc24.miapps`:
+`{type: "open", app}` puts that app on the TV in a frame over Observatory, `{type: "close"}` brings Observatory back,
+and `{type: "msg", app, data}` is passed to the app. The TV answers `{type: "app", app}` (or `app: null`) and relays
+what the app says as `{type: "msg", app, data}`. Inside the frame, the app talks to the receiver with `postMessage`
+(`{miapps: "cast", data}` in, `{miapps: <id>, ready | data | close}` out). While an app is up the globe stops
+drawing and the 12-hour reload waits.
+
+Only the apps in `TV_APPS` in `index.html` can be opened. Today that is the Christmas quiz
+(`apps/quiz-noel-2026/?tv`; its phone side is `apps/quiz-noel-2026/cast.js`). Preview one in a desktop browser with
+`host/?dev&app=quiz-noel-2026`, and drive it from the console with `miapps.send(id, data)`.
 
 ## EPIC view (real photos of Earth)
 
