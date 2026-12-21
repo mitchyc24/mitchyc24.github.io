@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>miSkirmish</title>
+<meta name="claude:search" content="miSkirmish is a two-player strategy board game on a 9 by 9 grid, like chess crossed with a real-time strategy game. You pick one of three factions, mine crystal fields with workers, build pieces, research a power unit and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. Tactical board in light or dark, with amber and blue pieces.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#eef2f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1118" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="miSkirmish">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+/* Plan: a night-ops sector chart. You in amber, enemy in blue, crystals in mint.
+   Faction is read from the token outline (round, diamond, square); the glyph inside names the piece.
+   Light theme by default, dark under prefers-color-scheme. */
+:root{
+  color-scheme:light dark;
+  --ink:#eef2f6; --deck:#ffffff; --line:#c6d0dc; --cell-a:#dde5ee; --cell-b:#d2dce8;
+  --text:#122033; --muted:#55657a; --soft:#2c3a4c;
+  --you:#e8950f; --foe:#2f86d6; --crystal:#0c8f71; --danger:#d23a2e;
+  --glyph:#0c1118; --on-accent:#0c1118; --shield:#122033;
+  --fog-a:rgba(70,86,108,.30); --fog-b:rgba(70,86,108,.46); --last:rgba(18,32,51,.09);
+  --display:"Chakra Petch","Avenir Next Condensed","Segoe UI",sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --ink:#0c1118; --deck:#131b26; --line:#263344; --cell-a:#172130; --cell-b:#1b2737;
+    --text:#e7edf5; --muted:#8c9bb0; --soft:#c3cedb;
+    --you:#f5a93b; --foe:#5cb3ff; --crystal:#7df0cf; --danger:#ff6257;
+    --shield:#ffffff;
+    --fog-a:rgba(4,7,11,.62); --fog-b:rgba(4,7,11,.8); --last:rgba(231,237,245,.07);
+  }
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
+</style>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="app">
+
+  <section id="s-home" class="screen">
+    <!-- ../../ is the miApps hub. -->
+    <a class="home" href="../../">&larr; miApps</a>
+    <header class="mast">
+      <p class="eyebrow">9 × 9 · two players</p>
+      <h1>miSkirmish</h1>
+      <p class="tag">Mine crystal, build an army, break their base. One action a turn.</p>
+    </header>
+    <div id="roster" class="roster" aria-label="The three factions"></div>
+    <nav class="stack">
+      <button class="btn primary" id="btn-resume" hidden></button>
+      <button class="btn primary" id="go-setup">Play the AI</button>
+      <button class="btn" id="go-host">Host a game</button>
+      <button class="btn" id="go-join">Join with a code</button>
+      <button class="btn ghost" id="go-rules">How to play</button>
+      <button class="btn ghost" id="btn-install" hidden>Install the app</button>
+    </nav>
+  </section>
+
+  <section id="s-setup" class="screen" hidden>
+    <header class="bar"><button class="back" data-home>Back</button><h2>Play the AI</h2></header>
+    <h3>Your faction</h3>
+    <div class="factions" id="pick-ai"></div>
+    <h3>Opponent</h3>
+    <div class="seg" id="pick-foe" role="group" aria-label="Opponent faction">
+      <button data-v="random" class="on">Random</button><button data-v="swarm">Swarm</button><button data-v="vanguard">Vanguard</button><button data-v="foundry">Foundry</button>
+    </div>
+    <h3>Difficulty</h3>
+    <div class="seg" id="pick-level" role="group" aria-label="Difficulty">
+      <button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button>
+    </div>
+    <label class="switch" for="fog-ai"><input type="checkbox" id="fog-ai"><span><b>Fog of war</b><small>You only see squares near your pieces. So does the AI.</small></span></label>
+    <button class="btn primary" id="start-ai">Start</button>
+  </section>
+
+  <section id="s-host" class="screen" hidden>
+    <header class="bar"><button class="back" data-home>Back</button><h2>Host a game</h2></header>
+    <div class="code-card">
+      <span class="label">Lobby code</span>
+      <output id="host-code">·····</output>
+      <div class="row"><button class="btn small" id="copy-code">Copy code</button><button class="btn small" id="share-code">Share invite</button></div>
+      <p class="status" id="host-status" aria-live="polite">Opening the lobby…</p>
+    </div>
+    <h3>Your faction</h3>
+    <div class="factions" id="pick-host"></div>
+    <label class="switch" for="fog-host"><input type="checkbox" id="fog-host"><span><b>Fog of war</b><small>Each player only sees squares near their own pieces.</small></span></label>
+    <button class="btn primary" id="start-host" disabled>Start game</button>
+  </section>
+
+  <section id="s-join" class="screen" hidden>
+    <header class="bar"><button class="back" data-home>Back</button><h2>Join a game</h2></header>
+    <form id="join-form" class="code-card">
+      <label class="label" for="join-code">Lobby code from your friend</label>
+      <input id="join-code" name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">
+      <button class="btn primary" id="join-btn">Join</button>
+      <p class="status" id="join-status" aria-live="polite"></p>
+    </form>
+    <div id="join-lobby" hidden>
+      <p class="lobby-facts">Host plays <b id="join-hostf">…</b> · Fog of war <b id="join-fog">off</b></p>
+      <h3>Your faction</h3>
+      <div class="factions" id="pick-join"></div>
+      <button class="btn primary" id="join-ready">Ready</button>
+    </div>
+  </section>
+
+  <section id="s-game" class="screen" hidden>
+    <header class="hud foe">
+      <span class="who"><span class="badge" id="foe-badge"></span><span><b id="foe-name">AI</b><small id="foe-faction"></small></span></span>
+      <span class="hp" id="foe-hp" aria-label="Enemy base health"></span>
+      <span class="bank" id="foe-bank"></span>
+      <button class="icon" id="btn-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="board-wrap">
+      <div class="board" id="board">
+        <div id="cells"></div>
+        <div id="pieces"></div>
+        <svg id="fx" viewBox="0 0 9 9" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <div class="ticker" aria-live="polite"><span id="tick-turn">Your move</span><span id="tick-event"></span></div>
+    <footer class="hud you">
+      <span class="who"><span class="badge" id="you-badge"></span><span><b>You</b><small id="you-faction"></small></span></span>
+      <span class="hp" id="you-hp" aria-label="Your base health"></span>
+      <span class="bank" id="you-bank"></span>
+      <span class="turnno" id="turn-no"></span>
+    </footer>
+    <div class="buildbar" id="buildbar"></div>
+  </section>
+</main>
+
+<div class="sheet" id="sheet-menu" hidden>
+  <div class="panel" role="dialog" aria-label="Menu">
+    <div class="stack">
+      <button class="btn" id="menu-rules">How to play</button>
+      <button class="btn" id="menu-home">Leave to main menu</button>
+      <button class="btn danger" id="menu-resign">Resign</button>
+      <button class="btn ghost" data-close>Back to the game</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-over" hidden>
+  <div class="panel over" role="dialog" aria-label="Game over">
+    <h2 id="over-title">Victory</h2>
+    <p id="over-reason"></p>
+    <div class="stack">
+      <button class="btn primary" id="over-again">Play again</button>
+      <button class="btn" id="over-board">Look at the board</button>
+      <button class="btn ghost" id="over-home">Main menu</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-rules" hidden>
+  <div class="panel rules" role="dialog" aria-label="How to play">
+    <header class="bar"><h2>How to play</h2><button class="back" data-close>Close</button></header>
+    <h3>Goal</h3>
+    <p>Break the enemy base. It has 5 health and loses 1 each time one of your pieces hits it. If turn 200 passes, the healthier base wins.</p>
+    <h3>Your turn</h3>
+    <p>You take exactly one action:</p>
+    <ul>
+      <li><b>Move</b> a piece to an empty square.</li>
+      <li><b>Strike</b> an enemy piece. Most pieces capture by moving onto it, as in chess. Foundry guns capture from range and stay put.</li>
+      <li><b>Build</b> a piece on a free square beside your base.</li>
+      <li><b>Research</b> once, for 8 crystals, to unlock your faction's power piece.</li>
+    </ul>
+    <h3>Crystals</h3>
+    <p>A worker standing on a crystal field mines it at the start of each of your turns: 1 from a small field, 2 from a rich one in the middle row. Fields run dry. The number on a field is what is left, so the whole game is fought over a fixed supply. Workers cannot capture, which makes them the best targets on the board.</p>
+    <h3>Shields</h3>
+    <p>Vanguard fighters carry a shield, drawn as a white outline. The first hit breaks the shield and the attacker stays where it is. A second hit captures. A broken shield recharges when the piece stands beside its own Citadel and goes one enemy turn without being hit.</p>
+    <h3>Fog of war</h3>
+    <p>With fog on, you see squares within 2 of your pieces, plus any square they could move to or strike. Crystal fields and both bases are always visible.</p>
+    <h3>The factions</h3>
+    <p class="legend"><span><i class="k mv"></i>moves and captures</span><span><i class="k st"></i>moves only</span><span><i class="k fi"></i>fires</span></p>
+    <div id="rules-units"></div>
+  </div>
+</div>
+
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/net.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
