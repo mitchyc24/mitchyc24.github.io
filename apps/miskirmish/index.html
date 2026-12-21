@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>miSkirmish</title>
-<meta name="claude:search" content="miSkirmish is a two-player strategy board game on a 9 by 9 grid, like chess crossed with a real-time strategy game. You pick one of three factions, mine crystal fields with workers, build pieces, research a power unit and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. Tactical board in light or dark, with amber and blue pieces.">
+<meta name="claude:search" content="miSkirmish is a two-player strategy board game on a 9 by 9 grid, like chess crossed with a real-time strategy game. You pick one of three factions, mine crystal fields with workers, build pieces, research a power unit and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. Isometric board in light or dark with low-poly figures: magenta Swarm, gold Vanguard, blue Foundry.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#eef2f6" media="(prefers-color-scheme: light)">
@@ -16,15 +16,17 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
-/* Plan: a night-ops sector chart. You in amber, enemy in blue, crystals in mint.
-   Faction is read from the token outline (round, diamond, square); the glyph inside names the piece.
+/* Plan: a night-ops sector chart seen at an isometric tilt. Amber interface, crystals in mint.
+   Pieces are low-poly figures; each faction has its own accent (magenta, gold, blue) and the base a
+   figure stands on shows whose it is: ivory for yours, red for the enemy's.
    Light theme by default, dark under prefers-color-scheme. */
 :root{
   color-scheme:light dark;
   --ink:#eef2f6; --deck:#ffffff; --line:#c6d0dc; --cell-a:#dde5ee; --cell-b:#d2dce8;
   --text:#122033; --muted:#55657a; --soft:#2c3a4c;
   --you:#e8950f; --foe:#2f86d6; --crystal:#0c8f71; --danger:#d23a2e;
-  --glyph:#0c1118; --on-accent:#0c1118; --shield:#122033;
+  --on-accent:#0c1118; --shield:#b07a00;
+  --acc-swarm:#d81b7a; --acc-vanguard:#b98300; --acc-foundry:#1f7fd6; --slab-l:#aab7c6; --slab-r:#95a3b4;
   --fog-a:rgba(70,86,108,.30); --fog-b:rgba(70,86,108,.46); --last:rgba(18,32,51,.09);
   --display:"Chakra Petch","Avenir Next Condensed","Segoe UI",sans-serif;
   --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
@@ -34,7 +36,8 @@
     --ink:#0c1118; --deck:#131b26; --line:#263344; --cell-a:#172130; --cell-b:#1b2737;
     --text:#e7edf5; --muted:#8c9bb0; --soft:#c3cedb;
     --you:#f5a93b; --foe:#5cb3ff; --crystal:#7df0cf; --danger:#ff6257;
-    --shield:#ffffff;
+    --shield:#ffe08a;
+    --acc-swarm:#ff4da3; --acc-vanguard:#ffcc3d; --acc-foundry:#4fb0ff; --slab-l:#0f1722; --slab-r:#0a1019;
     --fog-a:rgba(4,7,11,.62); --fog-b:rgba(4,7,11,.8); --last:rgba(231,237,245,.07);
   }
 }
@@ -121,9 +124,10 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
     </header>
     <div class="board-wrap">
       <div class="board" id="board">
+        <svg id="slab" viewBox="0 0 1272.8 1045" aria-hidden="true"><path class="l" d="M0 540 L636.4 990 V1030 L0 580Z"/><path class="r" d="M636.4 990 L1272.8 540 V580 L636.4 1030Z"/></svg>
         <div id="cells"></div>
         <div id="pieces"></div>
-        <svg id="fx" viewBox="0 0 9 9" aria-hidden="true"></svg>
+        <svg id="fx" aria-hidden="true"></svg>
       </div>
     </div>
     <div class="ticker" aria-live="polite"><span id="tick-turn">Your move</span><span id="tick-event"></span></div>
@@ -141,6 +145,7 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
   <div class="panel" role="dialog" aria-label="Menu">
     <div class="stack">
       <button class="btn" id="menu-rules">How to play</button>
+      <button class="btn" id="menu-flat">Switch to flat board</button>
       <button class="btn" id="menu-home">Leave to main menu</button>
       <button class="btn danger" id="menu-resign">Resign</button>
       <button class="btn ghost" data-close>Back to the game</button>
@@ -176,15 +181,17 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
     <h3>Crystals</h3>
     <p>A worker standing on a crystal field mines it at the start of each of your turns: 1 from a small field, 2 from a rich one in the middle row. Fields run dry. The number on a field is what is left, so the whole game is fought over a fixed supply. Workers cannot capture, which makes them the best targets on the board.</p>
     <h3>Shields</h3>
-    <p>Vanguard fighters carry a shield, drawn as a white outline. The first hit breaks the shield and the attacker stays where it is. A second hit captures. A broken shield recharges when the piece stands beside its own Citadel and goes one enemy turn without being hit.</p>
+    <p>Vanguard fighters carry a shield, drawn as a glowing dome around the figure. The first hit breaks the shield and the attacker stays where it is. A second hit captures. A broken shield recharges when the piece stands beside its own Citadel and goes one enemy turn without being hit.</p>
     <h3>Fog of war</h3>
     <p>With fog on, you see squares within 2 of your pieces, plus any square they could move to or strike. Crystal fields and both bases are always visible.</p>
     <h3>The factions</h3>
+    <p>Swarm is magenta, Vanguard gold and Foundry blue. Your figures stand on ivory bases and the enemy's on red, so mirror matches stay readable.</p>
     <p class="legend"><span><i class="k mv"></i>moves and captures</span><span><i class="k st"></i>moves only</span><span><i class="k fi"></i>fires</span></p>
     <div id="rules-units"></div>
   </div>
 </div>
 
+<script src="js/sprites.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/net.js"></script>

@@ -1,10 +1,10 @@
 /* miSkirmish service worker: makes the app installable and playable offline against the AI.
    Files are served from the cache first and refreshed in the background, so an update shows
    on the next launch. Bump VERSION to drop old caches. */
-var VERSION = 'miskirmish-1';
+var VERSION = 'miskirmish-2';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/engine.js', 'js/ai.js', 'js/ai-worker.js', 'js/net.js', 'js/app.js', 'vendor/peerjs.min.js',
+  'js/sprites.js', 'js/engine.js', 'js/ai.js', 'js/ai-worker.js', 'js/net.js', 'js/app.js', 'vendor/peerjs.min.js',
   'fonts/chakra-petch-latin-600-normal.woff2', 'fonts/chakra-petch-latin-700-normal.woff2',
   'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icon.svg'

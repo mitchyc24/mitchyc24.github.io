@@ -9,19 +9,6 @@
   var el = function (tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 
   /* ---------- piece art ---------- */
-  var GLYPH = {
-    base: '<circle cx="50" cy="50" r="13"/><circle class="f" cx="50" cy="50" r="5"/>',
-    worker: '<path class="f" d="M50 35 L63 50 L50 65 L37 50Z"/>',
-    biter: '<path d="M35 42 L42.5 60 L50 44 L57.5 60 L65 42"/>',
-    leaper: '<path d="M37 50 L50 37 L63 50 M37 64 L50 51 L63 64"/>',
-    ravager: '<path d="M36 64 L44 36 M46 64 L54 36 M56 64 L64 36"/>',
-    sentinel: '<path d="M38 38 H62 V51 Q62 62 50 66 Q38 62 38 51Z"/>',
-    lancer: '<path d="M37 63 L63 37 M49 37 H63 V51"/>',
-    paragon: '<path class="f" d="M50 31 L55 45 L69 50 L55 55 L50 69 L45 55 L31 50 L45 45Z"/>',
-    gunner: '<path d="M50 34 V66 M34 50 H66"/>',
-    mortar: '<path d="M35 61 Q50 24 65 61"/><circle class="f" cx="50" cy="60" r="4.5"/>',
-    titan: '<path d="M50 33 V67 M33 50 H67 M38 38 L62 62 M62 38 L38 62"/>'
-  };
   var DESC = {
     worker: 'Worker. Steps 1 square. Mines the crystal field it stands on. Cannot capture.',
     biter: 'Steps 1 square in any direction and captures there. Hatches two at a time.',
@@ -37,22 +24,7 @@
   };
   function kindOf(type) { var r = U[type].role; return r === 'base' || r === 'worker' ? r : type; }
 
-  function tokenSVG(type, cls) {
-    var d = U[type], big = d.role === 'base', body, shield = '';
-    if (d.faction === 'swarm') body = '<circle cx="50" cy="50" r="' + (big ? 46 : 35) + '"/>';
-    else if (d.faction === 'vanguard') {
-      var h = big ? 48 : 40;
-      body = '<path d="M50 ' + (50 - h) + ' L' + (50 + h) + ' 50 L50 ' + (50 + h) + ' L' + (50 - h) + ' 50Z"/>';
-      if (d.shield) shield = '<path class="shield" d="M50 2 L98 50 L50 98 L2 50Z"/>';
-    } else {
-      var a = big ? 6 : 16;
-      body = '<rect x="' + a + '" y="' + a + '" width="' + (100 - 2 * a) + '" height="' + (100 - 2 * a) + '" rx="' + (big ? 12 : 9) + '"/>';
-    }
-    return '<svg class="tok ' + (cls || '') + '" viewBox="0 0 100 100" aria-hidden="true"><g class="body">' + body + '</g>' + shield +
-      '<g class="glyph">' + GLYPH[kindOf(type)] + '</g></svg>';
-  }
-  var CRYSTAL_SVG = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8 L84 50 L50 92 L16 50Z"/></svg>';
-  var RICH_SVG = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M34 14 L62 50 L34 86 L6 50Z"/><path d="M70 26 L94 56 L70 86 L58 70 L72 50 L60 36Z"/></svg>';
+  function tokenSVG(type) { return Sprites.svg(type, { fit: true, face: 's', cls: 'tok' }); }
   var TECH_SVG = '<svg class="techicon" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 12 L84 32 V68 L50 88 L16 68 V32Z M50 34 V66 M34 50 H66"/></svg>';
 
   /* ---------- small helpers ---------- */
@@ -103,10 +75,14 @@
     G = {
       mode: cfg.mode, me: cfg.me, flip: cfg.me === 1, state: cfg.state, level: cfg.level || 'normal',
       sel: null, targets: [], build: null, inspect: null, note: '', busy: false,
-      over: cfg.state.winner !== null, reveal: cfg.state.winner !== null, reason: null, lastAI: null, asked: false
+      over: cfg.state.winner !== null, reveal: cfg.state.winner !== null, reason: null, lastAI: null, asked: false,
+      flat: !!pref('flat')
     };
     buildBoard();
     var mine = F[G.state.players[G.me].faction], theirs = F[G.state.players[1 - G.me].faction];
+    // each side's interface colour is its faction's accent
+    $('#s-game').dataset.you = G.state.players[G.me].faction;
+    $('#s-game').dataset.foe = G.state.players[1 - G.me].faction;
     $('#you-badge').innerHTML = tokenSVG(mine.base, 'you');
     $('#foe-badge').innerHTML = tokenSVG(theirs.base, 'foe');
     $('#you-faction').textContent = mine.name;
@@ -121,8 +97,32 @@
 
   function viewXY(x, y) { return G.flip ? [N - 1 - x, N - 1 - y] : [x, y]; }
 
+  /* Where a square sits on screen, in squares from the board's middle: [right, down, nearness].
+     Tilted, the board is a diamond leaned back Sprites.TILT degrees; flat, it is a plain grid.
+     The same angle is written into css/app.css (.board.iso) and the slab in index.html. */
+  var ISO = { W: 9 * Math.SQRT2, TOP: 0.9, HALF: 4.5 * Math.SQRT2 * Sprites.COS };
+  function spot(x, y) {
+    var v = viewXY(x, y), px = v[0] - 4, py = v[1] - 4;
+    if (G.flat) return [px, py, v[1]];
+    return [(px - py) * Math.SQRT1_2, (px + py) * Math.SQRT1_2 * Sprites.COS, px + py + 8];
+  }
+  function place(el, x, y, dx, dy, z) {
+    var s = spot(x, y);
+    el.style.left = 'calc(var(--ox) + var(--u) * ' + (s[0] + (dx || 0)).toFixed(4) + ')';
+    el.style.top = 'calc(var(--oy) + var(--u) * ' + (s[1] + (dy || 0)).toFixed(4) + ')';
+    el.style.zIndex = z !== undefined ? z : Math.round(s[2] * 10) + 10;
+  }
+  /* The board's size and middle on the page right now, in pixels. */
+  function geom() {
+    var r = $('#board').getBoundingClientRect(), u;
+    if (G.flat) { u = r.width / 9; return { r: r, u: u, ox: r.left + 4.5 * u, oy: r.top + 4.5 * u }; }
+    u = r.width / ISO.W;
+    return { r: r, u: u, ox: r.left + r.width / 2, oy: r.top + (ISO.TOP + ISO.HALF) * u };
+  }
+
   function buildBoard() {
     var box = $('#cells');
+    $('#board').classList.toggle('iso', !G.flat);
     box.innerHTML = ''; $('#pieces').innerHTML = ''; $('#fx').innerHTML = '';
     cells = []; fieldEls = []; pieceEls = {};
     for (var vi = 0; vi < N * N; vi++) {
@@ -133,10 +133,13 @@
       box.appendChild(c);
       cells[t[1] * N + t[0]] = c;
     }
+    // crystal fields stand on the board like pieces; their counts float above everything
     E.CRYSTALS.forEach(function (cr, i) {
-      var f = el('span', 'field', (cr.v > 1 ? RICH_SVG : CRYSTAL_SVG) + '<i></i>');
-      cells[cr.y * N + cr.x].appendChild(f);
-      fieldEls[i] = f;
+      var f = el('div', 'piece field'), lab = el('i', 'cnt');
+      place(f, cr.x, cr.y, 0, 0, Math.round(spot(cr.x, cr.y)[2] * 10) + 9);
+      if (G.flat) place(lab, cr.x, cr.y, 0.32, 0.34, 990); else place(lab, cr.x, cr.y, 0, 0.36, 990);
+      $('#pieces').appendChild(f); $('#pieces').appendChild(lab);
+      fieldEls[i] = { el: f, lab: lab, kind: '' };
     });
   }
 
@@ -185,22 +188,25 @@
     }
 
     for (i = 0; i < fieldEls.length; i++) {
-      fieldEls[i].classList.toggle('dry', s.fields[i] <= 0);
-      fieldEls[i].lastChild.textContent = s.fields[i];
+      var fe = fieldEls[i], cr = E.CRYSTALS[i], kind = s.fields[i] <= 0 ? 'dry' : (cr.v > 1 ? 'field2' : 'field1');
+      if (fe.kind !== kind) { fe.kind = kind; fe.el.innerHTML = Sprites.svg(kind); }
+      var hidden = !!vis && !vis[cr.y * N + cr.x];
+      fe.el.classList.toggle('fogged', hidden); fe.lab.classList.toggle('fogged', hidden);
+      fe.lab.textContent = s.fields[i] > 0 ? s.fields[i] : '';
     }
 
     // pieces: create, move, or fade out by id
     var seen = {};
     V.units.forEach(function (unit) {
       seen[unit.id] = 1;
-      var p = pieceEls[unit.id], v = viewXY(unit.x, unit.y);
+      var p = pieceEls[unit.id], mine = unit.owner === me;
       if (!p) {
-        p = el('div', 'piece new' + (unit.hp !== undefined ? ' base' : ''), tokenSVG(unit.type, unit.owner === me ? 'you' : 'foe') + (unit.hp !== undefined ? '<span class="hpn"></span>' : ''));
+        p = el('div', 'piece new' + (unit.hp !== undefined ? ' base' : ''), Sprites.svg(unit.type, { face: mine ? 'n' : 's', team: mine ? 'you' : 'foe' }) + (unit.hp !== undefined ? '<span class="hpn"></span>' : ''));
         pieceEls[unit.id] = p;
         $('#pieces').appendChild(p);
         requestAnimationFrame(function () { requestAnimationFrame(function () { p.classList.remove('new'); }); });
       }
-      p.style.left = (v[0] * 100 / N) + '%'; p.style.top = (v[1] * 100 / N) + '%';
+      place(p, unit.x, unit.y);
       p.classList.toggle('sh-up', unit.shield === true);
       p.classList.toggle('sh-down', unit.shield === false);
       if (unit.hp !== undefined) p.lastChild.textContent = unit.hp;
@@ -218,6 +224,16 @@
     $('#you-bank').innerHTML = s.players[me].crystals + '<small>+' + E.income(s, me) + '</small>';
     $('#foe-bank').innerHTML = fogged ? '' : String(s.players[1 - me].crystals);
     $('#turn-no').textContent = 'Turn ' + Math.min(s.turnNo, E.TURN_LIMIT);
+
+    // nothing to move and nothing affordable: the turn passes by itself
+    if (G.passFor !== s.turnNo && canAct()) {
+      var acts = E.legalActions(s);
+      if (acts.length === 1 && acts[0].t === 'p') {
+        var game = G, turn = s.turnNo;
+        G.passFor = turn; G.note = 'You have no move this turn.';
+        setTimeout(function () { if (G === game && G.state.turnNo === turn && canAct()) commit({ t: 'p' }, true); }, 1200);
+      }
+    }
 
     drawBuildBar();
     drawTicker();
@@ -284,16 +300,41 @@
     var c = cells[ti];
     c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit');
     if (last.kind === 'shot' && (!vis || vis[fi] || mine)) {
-      var a = viewXY(last.from[0], last.from[1]), b = viewXY(last.to[0], last.to[1]);
-      var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', a[0] + 0.5); line.setAttribute('y1', a[1] + 0.5);
-      line.setAttribute('x2', b[0] + 0.5); line.setAttribute('y2', b[1] + 0.5);
-      $('#fx').appendChild(line);
+      var g = geom(), a = spot(last.from[0], last.from[1]), b = spot(last.to[0], last.to[1]), lift = G.flat ? 0.15 : 0.4;
+      var svg = $('#fx'), line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      svg.setAttribute('viewBox', '0 0 ' + g.r.width + ' ' + g.r.height);
+      line.setAttribute('x1', g.ox - g.r.left + a[0] * g.u); line.setAttribute('y1', g.oy - g.r.top + (a[1] - lift) * g.u);
+      line.setAttribute('x2', g.ox - g.r.left + b[0] * g.u); line.setAttribute('y2', g.oy - g.r.top + (b[1] - lift) * g.u);
+      svg.appendChild(line);
       setTimeout(function () { line.remove(); }, 500);
     }
   }
 
   /* ---------- input ---------- */
+  function onBoardTap(e) {
+    if (!G) return;
+    var cell = e.target.closest ? e.target.closest('.cell') : null;
+    if (e.detail === 0 && cell) { onCell(+cell.dataset.x, +cell.dataset.y); return; } // keyboard
+    var g = geom(), sx = (e.clientX - g.ox) / g.u, sy = (e.clientY - g.oy) / g.u, vx, vy;
+    if (G.flat) { vx = Math.floor(sx + 4.5); vy = Math.floor(sy + 4.5); }
+    else {
+      var a = sx * Math.SQRT2, b = sy * Math.SQRT2 / Sprites.COS;
+      vx = Math.floor((a + b) / 2 + 4.5); vy = Math.floor((b - a) / 2 + 4.5);
+    }
+    var ground = vx >= 0 && vy >= 0 && vx < N && vy < N ? viewXY(vx, vy) : null;
+    // the figure under the finger, nearest the camera first
+    var body = null, best = -1;
+    (G.view || G.state).units.forEach(function (u) {
+      var p = spot(u.x, u.y), h = Sprites.height(u.type);
+      if (Math.abs(sx - p[0]) < 0.36 && sy < p[1] + 0.2 && sy > p[1] - h && p[2] > best) { best = p[2]; body = u; }
+    });
+    var marked = function (q) { var c = q && cells[q[1] * N + q[0]]; return !!c && /(^| )(move|atk|spawn)( |$)/.test(c.className); };
+    if (body && marked([body.x, body.y])) onCell(body.x, body.y);       // a figure that can be struck
+    else if (marked(ground)) onCell(ground[0], ground[1]);              // a marked square, even behind a figure
+    else if (body) onCell(body.x, body.y);
+    else if (ground) onCell(ground[0], ground[1]);
+  }
+
   function onCell(x, y) {
     if (!G) return;
     var s = G.state, V = G.view || s, u = V.g[y * N + x], act = canAct();
@@ -688,9 +729,14 @@
     });
     $('#join-ready').onclick = function () { if (!L || !net) return; L.ready = true; net.send({ t: 'pick', faction: picks.join, ready: true }); joinRefresh(); };
 
-    $('#cells').addEventListener('click', function (e) { var c = e.target.closest('.cell'); if (c) onCell(+c.dataset.x, +c.dataset.y); });
+    $('#board').addEventListener('click', onBoardTap);
     $('#buildbar').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) onBuild(b.dataset.u); });
-    $('#btn-menu').onclick = function () { $('#menu-resign').hidden = !G || G.over || (G.mode === 'net' && !(L && L.linked)); sheet('menu', true); };
+    $('#menu-flat').onclick = function () {
+      pref('flat', !pref('flat'));
+      if (G) { G.flat = !!pref('flat'); buildBoard(); render(); }
+      sheet('menu', false);
+    };
+    $('#btn-menu').onclick = function () { $('#menu-flat').textContent = pref('flat') ? 'Switch to tilted board' : 'Switch to flat board'; $('#menu-resign').hidden = !G || G.over || (G.mode === 'net' && !(L && L.linked)); sheet('menu', true); };
     $('#menu-home').onclick = leaveGame;
     $('#menu-resign').onclick = function () {
       sheet('menu', false);
@@ -724,7 +770,7 @@
     show('home');
   }
 
-  window.miSkirmish = { state: function () { return G ? E.serialize(G.state) : null; } }; // for debugging from the console
+  window.miSkirmish = { state: function () { return G ? E.serialize(G.state) : null; }, me: function () { return G ? G.me : null; } }; // for debugging from the console
 
   var hot = window.claude && window.claude.hot;
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});

@@ -18,6 +18,7 @@ http://localhost:8000/apps/miskirmish/. Installing and online play both need HTT
 | `js/engine.js` | Rules. Pure and deterministic: unit stats, costs, the map and all constants are at the top |
 | `js/ai.js`, `js/ai-worker.js` | Alpha-beta AI and the worker that runs it |
 | `js/net.js` | Lobby-code multiplayer over WebRTC (PeerJS), plus a two-tab test link |
+| `js/sprites.js` | Low-poly figures: small 3D models projected to flat-shaded SVG for the fixed isometric view |
 | `js/app.js` | Interface and game flow |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline cache and install metadata. Bump `VERSION` in `sw.js` when you publish a change |
 | `vendor/peerjs.min.js` | PeerJS 1.5.4 (MIT) |
