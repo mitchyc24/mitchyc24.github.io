@@ -126,6 +126,21 @@
       "status": "beta",
       "added": "2026-12-12",
       "updated": "2026-12-15"
+    },
+    {
+      "id": "miskirmish",
+      "name": "miSkirmish",
+      "tagline": "A 9×9 strategy board game in the spirit of chess and StarCraft. Pick one of three factions, mine crystal, build an army and break the enemy base, one action a turn. Play the AI or a friend with a lobby code, with optional fog of war.",
+      "path": "apps/miskirmish/",
+      "action": "Play",
+      "icon": "apps/miskirmish/icon.svg",
+      "color": "#F5A93B",
+      "category": "Games",
+      "tags": ["game", "board game", "strategy", "chess", "starcraft", "rts", "1v1", "multiplayer", "ai", "fog of war", "turn-based", "pwa"],
+      "platforms": ["phone", "tablet", "desktop"],
+      "status": "beta",
+      "added": "2026-12-20",
+      "updated": "2026-12-20"
     }
   ]
 }
