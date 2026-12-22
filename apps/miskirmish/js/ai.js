@@ -1,4 +1,4 @@
-/* miSkirmish AI: alpha-beta search over the rules engine.
+/* miStarCrafty AI: alpha-beta search over the rules engine.
    Loads as a browser global (AI), in a Web Worker, or in Node. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'));
