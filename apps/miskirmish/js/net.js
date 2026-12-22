@@ -1,4 +1,4 @@
-/* miSkirmish networking: one host, one guest, joined by a lobby code.
+/* miStarCrafty networking: one host, one guest, joined by a lobby code.
    The two phones talk peer to peer over WebRTC (PeerJS); a public PeerJS broker only introduces them.
    A second transport over BroadcastChannel links two tabs of one browser, for testing: open the app
    with ?net=local in both tabs. */

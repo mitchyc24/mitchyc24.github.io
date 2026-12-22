@@ -1,4 +1,4 @@
-/* miSkirmish interface: screens, board, lobby, and the glue between engine, AI and network. */
+/* miStarCrafty interface: screens, board, lobby, and the glue between engine, AI and network. */
 (function () {
   'use strict';
 
@@ -10,13 +10,13 @@
 
   /* ---------- piece art ---------- */
   var DESC = {
-    worker: 'Worker. Steps 1 square. Mines the crystal field it stands on. Cannot capture.',
+    worker: 'Worker. Steps 1 square. Mines the mineral spring it stands on. Cannot capture.',
     biter: 'Steps 1 square in any direction and captures there. Hatches two at a time.',
     leaper: 'Jumps like a chess knight, over anything in the way.',
     ravager: 'Slides up to 3 squares in any direction.',
-    sentinel: 'Steps 1 square in any direction. Shielded.',
-    lancer: 'Slides up to 3 squares diagonally. Shielded.',
-    paragon: 'Slides up to 4 squares in any direction. Shielded.',
+    sentinel: 'Steps 1 square in any direction. Has a crust.',
+    lancer: 'Slides up to 3 squares diagonally. Has a crust.',
+    paragon: 'Slides up to 4 squares in any direction. Has a crust.',
     gunner: 'Steps 1 square. Fires up to 3 squares in a straight line. The first piece in the way blocks the shot.',
     mortar: 'Steps 1 square straight. Lobs shells 2 to 4 squares in a straight line, over other pieces. Cannot hit the square next to it.',
     titan: 'Steps 1 square. Fires up to 3 squares in all eight directions.',
@@ -247,8 +247,8 @@
     f.build.forEach(function (type) {
       var d = U[type], locked = d.role === 'power' && !pl.tech;
       var ok = act && room && E.canBuild(s, me, type);
-      html += '<button type="button" data-u="' + type + '" class="' + (G.build === type ? 'on ' : '') + (ok ? '' : 'off') + '" aria-label="Build ' + d.name + ', ' + d.cost + ' crystals">' +
-        tokenSVG(type, 'you') + '<span class="nm">' + d.name + (d.pair ? ' ×2' : '') + '</span><span class="cost">' + (locked ? 'Locked' : d.cost) + '</span></button>';
+      html += '<button type="button" data-u="' + type + '" class="' + (G.build === type ? 'on ' : '') + (ok ? '' : 'off') + '" aria-label="Build ' + d.name + ', ' + d.cost + ' mineral water">' +
+        tokenSVG(type, 'you') + '<span class="nm">' + d.name.replace(/^(Baguet|Arch|Battle)(?=[a-z])/, '$1&shy;') + (d.pair ? ' ×2' : '') + '</span><span class="cost">' + (locked ? 'Locked' : d.cost) + '</span></button>';
     });
     var canTech = act && !pl.tech && pl.crystals >= E.TECH_COST;
     html += '<button type="button" data-u="tech" class="' + (G.build === 'tech' ? 'on ' : '') + (pl.tech ? 'done off' : (canTech ? '' : 'off')) + '">' + TECH_SVG +
@@ -289,7 +289,7 @@
       var hp = E.baseOf(st, 1 - last.p).hp;
       return attacker + ' hit ' + (mine ? 'the enemy base' : 'your base') + '. ' + (hp > 0 ? hp + ' health left.' : 'It has fallen.');
     }
-    if (last.result === 'shield') return attacker + ' broke the shield of ' + whose + tgt + '.';
+    if (last.result === 'shield') return attacker + ' broke the crust of ' + whose + tgt + '.';
     return attacker + (shot ? ' shot ' : ' captured ') + whose + tgt + '.';
   }
 
@@ -360,10 +360,10 @@
     clearMarks();
     if (u && keep !== u.id) {
       G.inspect = u.id;
-      G.note = (u.owner === G.me ? 'Your ' : 'Enemy ') + U[u.type].name + '. ' + DESC[kindOf(u.type)] + (u.shield === false ? ' Its shield is down.' : '');
+      G.note = (u.owner === G.me ? 'Your ' : 'Enemy ') + U[u.type].name + '. ' + DESC[kindOf(u.type)] + (u.shield === false ? ' Its crust is broken.' : '');
     } else if (!u && E.FIELD[y * N + x] >= 0) {
       var fi = E.FIELD[y * N + x], cr = E.CRYSTALS[fi];
-      G.note = s.fields[fi] > 0 ? 'Crystal field. A worker here mines ' + cr.v + ' a turn. ' + s.fields[fi] + ' left.' : 'This crystal field is mined out.';
+      G.note = s.fields[fi] > 0 ? 'Mineral spring. A worker here mines ' + cr.v + ' mineral water a turn. ' + s.fields[fi] + ' left.' : 'This mineral spring has gone flat.';
     }
     render();
   }
@@ -377,16 +377,16 @@
       clearMarks();
       var power = U[F[pl.faction].build[3]].name;
       if (canAct() && pl.crystals >= E.TECH_COST) { G.build = 'tech'; G.note = 'Research unlocks the ' + power + ' and uses this turn. Tap Research again to confirm.'; }
-      else G.note = 'Research costs ' + E.TECH_COST + ' crystals and unlocks the ' + power + '.';
+      else G.note = (pl.crystals < E.TECH_COST ? 'You require more mineral water. ' : '') + 'Research costs ' + E.TECH_COST + ' mineral water and unlocks the ' + power + '.';
       render(); return;
     }
     var d = U[type], was = G.build === type;
     clearMarks();
-    var head = d.name + ', ' + d.cost + ' crystals. ' + DESC[kindOf(type)];
+    var head = d.name + ', ' + d.cost + ' mineral water. ' + DESC[kindOf(type)];
     if (was) { render(); return; }
     if (d.role === 'power' && !pl.tech) G.note = head + ' Locked until you research.';
     else if (!canAct()) G.note = head;
-    else if (pl.crystals < d.cost) G.note = head + ' You need ' + (d.cost - pl.crystals) + ' more.';
+    else if (pl.crystals < d.cost) G.note = head + ' You require ' + (d.cost - pl.crystals) + ' more mineral water.';
     else if (!E.spawnSquares(s, G.me).length) G.note = head + ' No free square beside your base.';
     else { G.build = type; G.note = head + ' Tap a marked square beside your base.'; }
     render();
@@ -713,10 +713,10 @@
       try { navigator.clipboard.writeText(L.code).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy code'; }, 1500); }, function () {}); } catch (e) {}
     };
     $('#share-code').onclick = function () {
-      var url = location.origin + location.pathname + '?join=' + L.code, text = 'Join my miSkirmish game. Lobby code: ' + L.code;
+      var url = location.origin + location.pathname + '?join=' + L.code, text = 'Join my miStarCrafty game. Lobby code: ' + L.code;
       var b = this, copied = function () { b.textContent = 'Invite copied'; setTimeout(function () { b.textContent = 'Share invite'; }, 1500); };
       try {
-        if (navigator.share) navigator.share({ title: 'miSkirmish', text: text, url: url }).catch(function () {});
+        if (navigator.share) navigator.share({ title: 'miStarCrafty', text: text, url: url }).catch(function () {});
         else navigator.clipboard.writeText(text + ' ' + url).then(copied, function () {});
       } catch (e) {}
     };

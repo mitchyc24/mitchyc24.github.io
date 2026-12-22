@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>miSkirmish</title>
-<meta name="claude:search" content="miSkirmish is a two-player strategy board game on a 9 by 9 grid, like chess crossed with a real-time strategy game. You pick one of three factions, mine crystal fields with workers, build pieces, research a power unit and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. Isometric board in light or dark with low-poly figures: magenta Swarm, gold Vanguard, blue Foundry.">
+<title>miStarCrafty</title>
+<meta name="claude:search" content="miStarCrafty is a two-player strategy board game on a 9 by 9 grid, like chess crossed with a real-time strategy game. You pick one of three factions, mine mineral springs with workers, build pieces, research a power unit and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. Isometric board in light or dark with low-poly figures: magenta Zlurg, gold Protoast, blue Errans.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#eef2f6" media="(prefers-color-scheme: light)">
@@ -11,12 +11,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="miSkirmish">
+<meta name="apple-mobile-web-app-title" content="miStarCrafty">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
-/* Plan: a night-ops sector chart seen at an isometric tilt. Amber interface, crystals in mint.
+/* Plan: a night-ops sector chart seen at an isometric tilt. Amber interface, mineral springs in mint.
    Pieces are low-poly figures; each faction has its own accent (magenta, gold, blue) and the base a
    figure stands on shows whose it is: ivory for yours, red for the enemy's.
    Light theme by default, dark under prefers-color-scheme. */
@@ -55,8 +55,8 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
     <a class="home" href="../../">&larr; miApps</a>
     <header class="mast">
       <p class="eyebrow">9 × 9 · two players</p>
-      <h1>miSkirmish</h1>
-      <p class="tag">Mine crystal, build an army, break their base. One action a turn.</p>
+      <h1>miStarCrafty</h1>
+      <p class="tag">Mine mineral water, build an army, break their base. One action a turn.</p>
     </header>
     <div id="roster" class="roster" aria-label="The three factions"></div>
     <nav class="stack">
@@ -75,7 +75,7 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
     <div class="factions" id="pick-ai"></div>
     <h3>Opponent</h3>
     <div class="seg" id="pick-foe" role="group" aria-label="Opponent faction">
-      <button data-v="random" class="on">Random</button><button data-v="swarm">Swarm</button><button data-v="vanguard">Vanguard</button><button data-v="foundry">Foundry</button>
+      <button data-v="random" class="on">Random</button><button data-v="swarm">Zlurg</button><button data-v="vanguard">Protoast</button><button data-v="foundry">Errans</button>
     </div>
     <h3>Difficulty</h3>
     <div class="seg" id="pick-level" role="group" aria-label="Difficulty">
@@ -174,18 +174,18 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
     <p>You take exactly one action:</p>
     <ul>
       <li><b>Move</b> a piece to an empty square.</li>
-      <li><b>Strike</b> an enemy piece. Most pieces capture by moving onto it, as in chess. Foundry guns capture from range and stay put.</li>
+      <li><b>Strike</b> an enemy piece. Most pieces capture by moving onto it, as in chess. Erran guns capture from range and stay put.</li>
       <li><b>Build</b> a piece on a free square beside your base.</li>
-      <li><b>Research</b> once, for 8 crystals, to unlock your faction's power piece.</li>
+      <li><b>Research</b> once, for 8 mineral water, to unlock your faction's power piece.</li>
     </ul>
-    <h3>Crystals</h3>
-    <p>A worker standing on a crystal field mines it at the start of each of your turns: 1 from a small field, 2 from a rich one in the middle row. Fields run dry. The number on a field is what is left, so the whole game is fought over a fixed supply. Workers cannot capture, which makes them the best targets on the board.</p>
-    <h3>Shields</h3>
-    <p>Vanguard fighters carry a shield, drawn as a glowing dome around the figure. The first hit breaks the shield and the attacker stays where it is. A second hit captures. A broken shield recharges when the piece stands beside its own Citadel and goes one enemy turn without being hit.</p>
+    <h3>Mineral water</h3>
+    <p>A worker standing on a mineral spring mines it at the start of each of your turns: 1 from a small spring, 2 from a rich one in the middle row. Springs run dry. The number on a spring is what is left, so the whole game is fought over a fixed supply. Workers cannot capture, which makes them the best targets on the board.</p>
+    <h3>Crusts</h3>
+    <p>Protoast fighters have a crust, drawn as a glowing dome around the figure. The first hit breaks the crust and the attacker stays where it is. A second hit captures. A broken crust re-toasts when the piece stands beside its own Breadbox and goes one enemy turn without being hit.</p>
     <h3>Fog of war</h3>
-    <p>With fog on, you see squares within 2 of your pieces, plus any square they could move to or strike. Crystal fields and both bases are always visible.</p>
+    <p>With fog on, you see squares within 2 of your pieces, plus any square they could move to or strike. Mineral springs and both bases are always visible.</p>
     <h3>The factions</h3>
-    <p>Swarm is magenta, Vanguard gold and Foundry blue. Your figures stand on ivory bases and the enemy's on red, so mirror matches stay readable.</p>
+    <p>The Zlurg are magenta, the Protoast gold and the Errans blue. Your figures stand on ivory bases and the enemy's on red, so mirror matches stay readable.</p>
     <p class="legend"><span><i class="k mv"></i>moves and captures</span><span><i class="k st"></i>moves only</span><span><i class="k fi"></i>fires</span></p>
     <div id="rules-units"></div>
   </div>

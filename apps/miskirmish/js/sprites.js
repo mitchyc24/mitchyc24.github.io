@@ -1,4 +1,4 @@
-/* miSkirmish sprites: low-poly figures, drawn as flat-shaded SVG.
+/* miStarCrafty sprites: low-poly figures, drawn as flat-shaded SVG.
    Each piece is a small 3D model built from boxes and lathed shapes. Because the board is always seen
    from one fixed isometric angle, a model only has to be projected and shaded once; the result is a
    crisp vector sprite, with no WebGL and nothing to download.

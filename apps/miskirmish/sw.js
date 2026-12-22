@@ -1,7 +1,7 @@
-/* miSkirmish service worker: makes the app installable and playable offline against the AI.
+/* miStarCrafty service worker: makes the app installable and playable offline against the AI.
    Files are served from the cache first and refreshed in the background, so an update shows
    on the next launch. Bump VERSION to drop old caches. */
-var VERSION = 'miskirmish-2';
+var VERSION = 'miskirmish-3';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/sprites.js', 'js/engine.js', 'js/ai.js', 'js/ai-worker.js', 'js/net.js', 'js/app.js', 'vendor/peerjs.min.js',

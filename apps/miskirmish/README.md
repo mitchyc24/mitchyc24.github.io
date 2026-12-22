@@ -1,6 +1,6 @@
-# miSkirmish
+# miStarCrafty
 
-A two-player strategy board game for phones: three factions, crystal mining, one action a turn.
+A two-player strategy board game for phones: three factions, mineral water mining, one action a turn.
 Play the AI, or host a game and share a lobby code with a friend. Installs as a progressive web app.
 
 Live at https://mitchyc24.github.io/apps/miskirmish/ as part of miApps. Storage keys and the cache are prefixed `miskirmish`.
@@ -9,6 +9,9 @@ Live at https://mitchyc24.github.io/apps/miskirmish/ as part of miApps. Storage 
 
 There is no build step. From the repo root run `python3 -m http.server 8000` and open
 http://localhost:8000/apps/miskirmish/. Installing and online play both need HTTPS or `localhost`.
+
+A StarCraft parody. The folder, storage keys and piece ids in the code keep their original names
+(`miskirmish`, `swarm`, `sentinel`…) so saves and links keep working; display names are in `js/engine.js`.
 
 ## Files
 

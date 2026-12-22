@@ -1,4 +1,4 @@
-/* miSkirmish rules engine.
+/* miStarCrafty rules engine.
    Pure and deterministic: the same state and action always give the same result,
    so two phones can stay in step by exchanging actions only.
    Loads as a browser global (Engine), in a Web Worker, or in Node. */
@@ -27,36 +27,37 @@
      ranged: fires along dirs between min and max squares and stays put;
              lob fires over pieces, otherwise the first piece blocks
      shield: the first hit breaks the shield instead of capturing */
+  /* Keys are internal and stay put (saves, sprites and online play use them); `name` is what players see. */
   var UNITS = {
-    hive:     { faction: 'swarm', name: 'Hive', role: 'base' },
-    forager:  { faction: 'swarm', name: 'Forager', role: 'worker', cost: 4, move: { dirs: 'all', max: 1 } },
-    biter:    { faction: 'swarm', name: 'Biter', role: 'basic', cost: 4, pair: true, move: { dirs: 'all', max: 1 }, melee: true },
-    leaper:   { faction: 'swarm', name: 'Leaper', role: 'special', cost: 6, move: { dirs: 'knight', max: 1 }, melee: true },
-    ravager:  { faction: 'swarm', name: 'Ravager', role: 'power', cost: 10, move: { dirs: 'all', max: 3 }, melee: true },
+    hive:     { faction: 'swarm', name: 'Snackery', role: 'base' },
+    forager:  { faction: 'swarm', name: 'Droan', role: 'worker', cost: 4, move: { dirs: 'all', max: 1 } },
+    biter:    { faction: 'swarm', name: 'Zlurgling', role: 'basic', cost: 4, pair: true, move: { dirs: 'all', max: 1 }, melee: true },
+    leaper:   { faction: 'swarm', name: 'Hopralisk', role: 'special', cost: 6, move: { dirs: 'knight', max: 1 }, melee: true },
+    ravager:  { faction: 'swarm', name: 'Ultrarisk', role: 'power', cost: 10, move: { dirs: 'all', max: 3 }, melee: true },
 
-    citadel:  { faction: 'vanguard', name: 'Citadel', role: 'base' },
-    acolyte:  { faction: 'vanguard', name: 'Acolyte', role: 'worker', cost: 4, move: { dirs: 'all', max: 1 } },
-    sentinel: { faction: 'vanguard', name: 'Sentinel', role: 'basic', cost: 7, move: { dirs: 'all', max: 1 }, melee: true, shield: true },
-    lancer:   { faction: 'vanguard', name: 'Lancer', role: 'special', cost: 10, move: { dirs: 'diag', max: 3 }, melee: true, shield: true },
-    paragon:  { faction: 'vanguard', name: 'Paragon', role: 'power', cost: 14, move: { dirs: 'all', max: 4 }, melee: true, shield: true },
+    citadel:  { faction: 'vanguard', name: 'Breadbox', role: 'base' },
+    acolyte:  { faction: 'vanguard', name: 'Crumb', role: 'worker', cost: 4, move: { dirs: 'all', max: 1 } },
+    sentinel: { faction: 'vanguard', name: 'Zealoaf', role: 'basic', cost: 7, move: { dirs: 'all', max: 1 }, melee: true, shield: true },
+    lancer:   { faction: 'vanguard', name: 'Baguettor', role: 'special', cost: 10, move: { dirs: 'diag', max: 3 }, melee: true, shield: true },
+    paragon:  { faction: 'vanguard', name: 'Archcrust', role: 'power', cost: 14, move: { dirs: 'all', max: 4 }, melee: true, shield: true },
 
-    forge:    { faction: 'foundry', name: 'Forge', role: 'base' },
-    rig:      { faction: 'foundry', name: 'Rig', role: 'worker', cost: 4, move: { dirs: 'all', max: 1 } },
-    gunner:   { faction: 'foundry', name: 'Gunner', role: 'basic', cost: 5, move: { dirs: 'all', max: 1 }, ranged: { dirs: 'orth', min: 1, max: 3 } },
-    mortar:   { faction: 'foundry', name: 'Mortar', role: 'special', cost: 7, move: { dirs: 'orth', max: 1 }, ranged: { dirs: 'orth', min: 2, max: 4, lob: true } },
-    titan:    { faction: 'foundry', name: 'Titan', role: 'power', cost: 10, move: { dirs: 'all', max: 1 }, ranged: { dirs: 'all', min: 1, max: 3 } }
+    forge:    { faction: 'foundry', name: 'Complaint Center', role: 'base' },
+    rig:      { faction: 'foundry', name: 'SUV', role: 'worker', cost: 4, move: { dirs: 'all', max: 1 } },
+    gunner:   { faction: 'foundry', name: 'Mehrine', role: 'basic', cost: 5, move: { dirs: 'all', max: 1 }, ranged: { dirs: 'orth', min: 1, max: 3 } },
+    mortar:   { faction: 'foundry', name: 'Sewage Tank', role: 'special', cost: 7, move: { dirs: 'orth', max: 1 }, ranged: { dirs: 'orth', min: 2, max: 4, lob: true } },
+    titan:    { faction: 'foundry', name: 'Battlebruiser', role: 'power', cost: 10, move: { dirs: 'all', max: 1 }, ranged: { dirs: 'all', min: 1, max: 3 } }
   };
 
   var FACTIONS = {
-    swarm:    { name: 'Swarm', base: 'hive', worker: 'forager', build: ['forager', 'biter', 'leaper', 'ravager'],
+    swarm:    { name: 'Zlurg', base: 'hive', worker: 'forager', build: ['forager', 'biter', 'leaper', 'ravager'],
                 army: [['biter', 3, 7], ['biter', 5, 7]],
-                blurb: 'Cheap bodies in pairs. Flood the board and trade up.' },
-    vanguard: { name: 'Vanguard', base: 'citadel', worker: 'acolyte', build: ['acolyte', 'sentinel', 'lancer', 'paragon'],
+                blurb: 'Hungry bugs, sold in pairs. Flood the board and trade up.' },
+    vanguard: { name: 'Protoast', base: 'citadel', worker: 'acolyte', build: ['acolyte', 'sentinel', 'lancer', 'paragon'],
                 army: [['sentinel', 4, 7]],
-                blurb: 'Few, costly, shielded. Never take an even trade.' },
-    foundry:  { name: 'Foundry', base: 'forge', worker: 'rig', build: ['rig', 'gunner', 'mortar', 'titan'],
+                blurb: 'Noble, ancient, lightly toasted. Few and crusty, so never trade evenly.' },
+    foundry:  { name: 'Errans', base: 'forge', worker: 'rig', build: ['rig', 'gunner', 'mortar', 'titan'],
                 army: [['gunner', 4, 7]],
-                blurb: 'Guns that capture from range. Win by position.' }
+                blurb: 'Humans, badly managed. They complain, then shoot you from range.' }
   };
 
   /* Crystal fields, mirrored top to bottom. v is the yield per turn, cap is how much the field holds.

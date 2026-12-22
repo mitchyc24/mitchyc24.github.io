@@ -1,7 +1,7 @@
 {
-  "name": "miSkirmish",
-  "short_name": "miSkirmish",
-  "description": "A two-player strategy board game: three factions, crystal mining, one action a turn.",
+  "name": "miStarCrafty",
+  "short_name": "miStarCrafty",
+  "description": "A two-player strategy board game: three factions, mineral water mining, one action a turn.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
