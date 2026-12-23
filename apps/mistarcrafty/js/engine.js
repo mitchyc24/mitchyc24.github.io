@@ -3,17 +3,15 @@
    so two phones can stay in step by exchanging actions only.
    Loads as a browser global (Engine), in a Web Worker, or in Node. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Engine = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./maps.js'));
+  else root.Engine = factory(root.Maps);
+})(typeof self !== 'undefined' ? self : this, function (Maps) {
   'use strict';
 
-  var N = 9;
   var TECH_COST = 8;
   var BASE_HP = 5;
   var START_CRYSTALS = 4;
   var VISION = 2;
-  var TURN_LIMIT = 200;
 
   var DIRS = {
     orth: [[1, 0], [-1, 0], [0, 1], [0, -1]],
@@ -22,17 +20,22 @@
     knight: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]
   };
 
-  /* move:   slides along dirs up to max squares, blocked by any piece
+  /* move:   slides along dirs up to max squares, blocked by any piece, rock or cliff;
+             jump lands on its square whatever lies between or how high it is
      melee:  captures by moving onto an enemy at the end of a move line
      ranged: fires along dirs between min and max squares and stays put;
-             lob fires over pieces, otherwise the first piece blocks
-     shield: the first hit breaks the shield instead of capturing */
+             lob fires over pieces, rocks and cliffs, otherwise the first one blocks
+     shield: the first hit breaks the shield instead of capturing
+
+     Terrain (see maps.js): squares are low (0), ramp (1) or high (2). A step may change height by 1 at most,
+     so high ground is reached over ramps. A gun cannot fire at or across ground higher than its own, and
+     reaches 1 square further at anything standing lower. With fog, high ground sees 1 square further. */
   /* Keys are internal and stay put (saves, sprites and online play use them); `name` is what players see. */
   var UNITS = {
     hive:     { faction: 'swarm', name: 'Snackery', role: 'base' },
     forager:  { faction: 'swarm', name: 'Droan', role: 'worker', cost: 4, move: { dirs: 'all', max: 1 } },
     biter:    { faction: 'swarm', name: 'Zlurgling', role: 'basic', cost: 4, pair: true, move: { dirs: 'all', max: 1 }, melee: true },
-    leaper:   { faction: 'swarm', name: 'Hopralisk', role: 'special', cost: 6, move: { dirs: 'knight', max: 1 }, melee: true },
+    leaper:   { faction: 'swarm', name: 'Hopralisk', role: 'special', cost: 6, move: { dirs: 'knight', max: 1, jump: true }, melee: true },
     ravager:  { faction: 'swarm', name: 'Ultrarisk', role: 'power', cost: 10, move: { dirs: 'all', max: 3 }, melee: true },
 
     citadel:  { faction: 'vanguard', name: 'Breadbox', role: 'base' },
@@ -50,34 +53,28 @@
 
   var FACTIONS = {
     swarm:    { name: 'Zlurg', base: 'hive', worker: 'forager', build: ['forager', 'biter', 'leaper', 'ravager'],
-                army: [['biter', 3, 7], ['biter', 5, 7]],
+                army: [['biter', 'S0'], ['biter', 'S1']],
                 blurb: 'Hungry bugs, sold in pairs. Flood the board and trade up.' },
     vanguard: { name: 'Protoast', base: 'citadel', worker: 'acolyte', build: ['acolyte', 'sentinel', 'lancer', 'paragon'],
-                army: [['sentinel', 4, 7]],
+                army: [['sentinel', 'A']],
                 blurb: 'Noble, ancient, lightly toasted. Few and crusty, so never trade evenly.' },
     foundry:  { name: 'Errans', base: 'forge', worker: 'rig', build: ['rig', 'gunner', 'mortar', 'titan'],
-                army: [['gunner', 4, 7]],
+                army: [['gunner', 'A']],
                 blurb: 'Humans, badly managed. They complain, then shoot you from range.' }
   };
 
-  /* Crystal fields, mirrored top to bottom. v is the yield per turn, cap is how much the field holds.
-     Fields run dry, so the whole game is fought over a fixed supply. */
-  var CRYSTALS = [
-    { x: 2, y: 8, v: 1, cap: 16 }, { x: 6, y: 8, v: 1, cap: 16 }, { x: 1, y: 6, v: 1, cap: 12 }, { x: 7, y: 6, v: 1, cap: 12 },
-    { x: 1, y: 4, v: 2, cap: 20 }, { x: 4, y: 4, v: 2, cap: 20 }, { x: 7, y: 4, v: 2, cap: 20 },
-    { x: 1, y: 2, v: 1, cap: 12 }, { x: 7, y: 2, v: 1, cap: 12 }, { x: 2, y: 0, v: 1, cap: 16 }, { x: 6, y: 0, v: 1, cap: 16 }
-  ];
-  var YIELD = new Int8Array(N * N);
-  var FIELD = new Int8Array(N * N).fill(-1);
-  CRYSTALS.forEach(function (c, i) { YIELD[c.y * N + c.x] = c.v; FIELD[c.y * N + c.x] = i; });
+  /* Springs run dry (s.fields holds what each has left), so the whole game is fought over a fixed supply. */
 
-  function side(p, x, y) { return p === 0 ? [x, y] : [N - 1 - x, N - 1 - y]; }
-  function inside(x, y) { return x >= 0 && y >= 0 && x < N && y < N; }
+  function side(m, p, q) { return p === 0 ? [q[0], q[1]] : [m.n - 1 - q[0], m.n - 1 - q[1]]; }
 
+  /* Attaches what is derived from the state and never saved: m, its map, and g, the piece on each square. */
   function index(s) {
-    var g = new Array(N * N).fill(null);
-    for (var i = 0; i < s.units.length; i++) { var u = s.units[i]; g[u.y * N + u.x] = u; }
+    var m = Maps.get(s.map);
+    if (!m) throw new Error('Unknown map: ' + s.map);
+    var g = new Array(m.n * m.n).fill(null);
+    for (var i = 0; i < s.units.length; i++) { var u = s.units[i]; g[u.y * m.n + u.x] = u; }
     Object.defineProperty(s, 'g', { value: g, writable: true, enumerable: false, configurable: true });
+    Object.defineProperty(s, 'm', { value: m, writable: true, enumerable: false, configurable: true });
     return s;
   }
 
@@ -87,30 +84,33 @@
     if (d.role === 'base') u.hp = BASE_HP;
     if (d.shield) u.shield = true;
     s.units.push(u);
-    s.g[y * N + x] = u;
+    s.g[y * s.m.n + x] = u;
     return u;
   }
 
   function newGame(opts) {
     opts = opts || {};
     var factions = opts.factions || ['swarm', 'foundry'];
+    var m = Maps.get(opts.map || Maps.DEFAULT);
+    if (!m) throw new Error('Unknown map: ' + opts.map);
     var s = {
-      turn: opts.first === 1 ? 1 : 0, turnNo: 1, fog: !!opts.fog,
+      map: m.id, turn: opts.first === 1 ? 1 : 0, turnNo: 1, fog: !!opts.fog,
       players: [
         { faction: factions[0], crystals: START_CRYSTALS, tech: false },
         { faction: factions[1], crystals: START_CRYSTALS, tech: false }
       ],
-      units: [], fields: CRYSTALS.map(function (c) { return c.cap; }),
+      units: [], fields: m.springs.map(function (c) { return c.cap; }),
       nextId: 1, winner: null, last: null
     };
     index(s);
+    var st = m.start, slots = { A: st.A, S0: st.S[0], S1: st.S[1] };
     for (var p = 0; p < 2; p++) {
       var f = FACTIONS[factions[p]], q;
-      q = side(p, 4, 8); add(s, p, f.base, q[0], q[1]);
-      q = side(p, 2, 8); add(s, p, f.worker, q[0], q[1]);
-      q = side(p, 6, 8); add(s, p, f.worker, q[0], q[1]);
+      q = side(m, p, st.base); add(s, p, f.base, q[0], q[1]);
+      q = side(m, p, st.workers[0]); add(s, p, f.worker, q[0], q[1]);
+      q = side(m, p, st.workers[1]); add(s, p, f.worker, q[0], q[1]);
       for (var i = 0; i < f.army.length; i++) {
-        q = side(p, f.army[i][1], f.army[i][2]); add(s, p, f.army[i][0], q[0], q[1]);
+        q = side(m, p, slots[f.army[i][1]]); add(s, p, f.army[i][0], q[0], q[1]);
       }
     }
     collect(s, s.turn);
@@ -127,7 +127,7 @@
     }
     var a = s.players[0], b = s.players[1];
     return index({
-      turn: s.turn, turnNo: s.turnNo, fog: s.fog,
+      map: s.map, turn: s.turn, turnNo: s.turnNo, fog: s.fog,
       players: [{ faction: a.faction, crystals: a.crystals, tech: a.tech }, { faction: b.faction, crystals: b.crystals, tech: b.tech }],
       units: units, fields: s.fields.slice(), nextId: s.nextId, winner: s.winner, last: s.last
     });
@@ -144,20 +144,20 @@
 
   /* What player p will mine at the start of their next turn. */
   function income(s, p) {
-    var sum = 0;
+    var m = s.m, sum = 0;
     for (var i = 0; i < s.units.length; i++) {
       var u = s.units[i], f;
-      if (u.owner === p && (f = FIELD[u.y * N + u.x]) >= 0 && UNITS[u.type].role === 'worker')
-        sum += Math.min(CRYSTALS[f].v, s.fields[f]);
+      if (u.owner === p && (f = m.F[u.y * m.n + u.x]) >= 0 && UNITS[u.type].role === 'worker')
+        sum += Math.min(m.springs[f].v, s.fields[f]);
     }
     return sum;
   }
   function collect(s, p) {
-    var sum = 0;
+    var m = s.m, sum = 0;
     for (var i = 0; i < s.units.length; i++) {
       var u = s.units[i], f;
-      if (u.owner === p && (f = FIELD[u.y * N + u.x]) >= 0 && UNITS[u.type].role === 'worker') {
-        var take = Math.min(CRYSTALS[f].v, s.fields[f]);
+      if (u.owner === p && (f = m.F[u.y * m.n + u.x]) >= 0 && UNITS[u.type].role === 'worker') {
+        var take = Math.min(m.springs[f].v, s.fields[f]);
         s.fields[f] -= take; sum += take;
       }
     }
@@ -166,22 +166,22 @@
   }
 
   function spawnSquares(s, p) {
-    var b = baseOf(s, p), out = [];
+    var b = baseOf(s, p), m = s.m, n = m.n, out = [];
     if (!b) return out;
     for (var i = 0; i < 8; i++) {
       var x = b.x + DIRS.all[i][0], y = b.y + DIRS.all[i][1];
-      if (inside(x, y) && !s.g[y * N + x]) out.push([x, y]);
+      if (x >= 0 && y >= 0 && x < n && y < n && !m.rock[y * n + x] && !s.g[y * n + x]) out.push([x, y]);
     }
     return out;
   }
 
-  /* The second Biter of a pair lands on the free spawn square nearest the first. */
+  /* The second Zlurgling of a pair lands on the free spawn square nearest the first. */
   function pairSquare(s, p, x, y) {
     var sq = spawnSquares(s, p), best = null, bd = 1e9;
     for (var i = 0; i < sq.length; i++) {
       if (sq[i][0] === x && sq[i][1] === y) continue;
       var d = (sq[i][0] - x) * (sq[i][0] - x) + (sq[i][1] - y) * (sq[i][1] - y);
-      var k = d * 100 + sq[i][1] * N + sq[i][0];
+      var k = d * 1000 + sq[i][1] * s.m.n + sq[i][0];
       if (k < bd) { bd = k; best = sq[i]; }
     }
     return best;
@@ -196,29 +196,38 @@
 
   /* Every square a unit could move to or strike, ignoring whose turn it is. */
   function unitTargets(s, u) {
-    var d = UNITS[u.type], out = [], i, k, x, y, occ, dirs;
+    var m = s.m, n = m.n, H = m.H, rock = m.rock, d = UNITS[u.type], out = [], i, k, x, y, q, occ, dirs;
     if (!d.move) return out;
+    var hu = H[u.y * n + u.x];
     dirs = DIRS[d.move.dirs];
     for (i = 0; i < dirs.length; i++) {
+      var ph = hu;
       for (k = 1; k <= d.move.max; k++) {
         x = u.x + dirs[i][0] * k; y = u.y + dirs[i][1] * k;
-        if (!inside(x, y)) break;
-        occ = s.g[y * N + x];
+        if (x < 0 || y < 0 || x >= n || y >= n) break;
+        q = y * n + x;
+        if (rock[q]) break;
+        if (!d.move.jump) { if (H[q] - ph > 1 || ph - H[q] > 1) break; ph = H[q]; }
+        occ = s.g[q];
         if (!occ) { out.push({ t: 'm', id: u.id, x: x, y: y }); continue; }
         if (d.melee && occ.owner !== u.owner) out.push({ t: 'm', id: u.id, x: x, y: y, atk: true });
         break;
       }
     }
     if (d.ranged) {
-      dirs = DIRS[d.ranged.dirs];
+      var r = d.ranged;
+      dirs = DIRS[r.dirs];
       for (i = 0; i < dirs.length; i++) {
-        for (k = 1; k <= d.ranged.max; k++) {
+        for (k = 1; k <= r.max + 1; k++) {            // the extra square is only for targets on lower ground
           x = u.x + dirs[i][0] * k; y = u.y + dirs[i][1] * k;
-          if (!inside(x, y)) break;
-          occ = s.g[y * N + x];
+          if (x < 0 || y < 0 || x >= n || y >= n) break;
+          q = y * n + x;
+          if (rock[q]) { if (r.lob) continue; break; }
+          if (!r.lob && H[q] > hu) break;
+          occ = s.g[q];
           if (!occ) continue;
-          if (occ.owner !== u.owner && k >= d.ranged.min) out.push({ t: 'm', id: u.id, x: x, y: y, atk: true });
-          if (!d.ranged.lob) break;
+          if (occ.owner !== u.owner && k >= r.min && (k <= r.max || H[q] < hu)) out.push({ t: 'm', id: u.id, x: x, y: y, atk: true });
+          if (!r.lob) break;
         }
       }
     }
@@ -260,14 +269,14 @@
   }
 
   function removeUnit(s, u) {
-    s.g[u.y * N + u.x] = null;
+    s.g[u.y * s.m.n + u.x] = null;
     var i = s.units.indexOf(u);
     if (i >= 0) s.units.splice(i, 1);
   }
 
   /* Applies a legal action in place and passes the turn. */
   function apply(s, a) {
-    var p = s.turn, pl = s.players[p], hitId = -1;
+    var p = s.turn, pl = s.players[p], hitId = -1, N = s.m.n;
     var last = { p: p, t: a.t, turnNo: s.turnNo };
     if (a.t === 'm') {
       var u = unitById(s, a.id), d = UNITS[u.type], occ = s.g[a.y * N + a.x];
@@ -313,7 +322,7 @@
 
     if (s.winner === null) {
       s.turn = q; s.turnNo++;
-      if (s.turnNo > TURN_LIMIT) {
+      if (s.turnNo > s.m.turns) {
         // out of time: the healthier base wins
         var b0 = baseOf(s, 0).hp, b1 = baseOf(s, 1).hp;
         s.winner = b0 === b1 ? 'draw' : (b0 > b1 ? 0 : 1);
@@ -323,15 +332,16 @@
     return s;
   }
 
-  /* Squares player p can see: within VISION of any of their pieces, plus every square
-     those pieces could move to or strike. So nothing hidden ever blocks or changes a move. */
+  /* Squares player p can see: within VISION of any of their pieces (1 further from high ground), plus every
+     square those pieces could move to or strike. So nothing hidden ever blocks or changes a move. */
   function visible(s, p) {
-    var v = new Uint8Array(N * N);
+    var m = s.m, N = m.n, v = new Uint8Array(N * N);
     for (var i = 0; i < s.units.length; i++) {
       var u = s.units[i];
       if (u.owner !== p) continue;
-      for (var y = Math.max(0, u.y - VISION); y <= Math.min(N - 1, u.y + VISION); y++)
-        for (var x = Math.max(0, u.x - VISION); x <= Math.min(N - 1, u.x + VISION); x++) v[y * N + x] = 1;
+      var r = VISION + (m.H[u.y * N + u.x] >= 2 ? 1 : 0);
+      for (var y = Math.max(0, u.y - r); y <= Math.min(N - 1, u.y + r); y++)
+        for (var x = Math.max(0, u.x - r); x <= Math.min(N - 1, u.x + r); x++) v[y * N + x] = 1;
       if (u.hp === undefined) {
         var t = unitTargets(s, u);
         for (var j = 0; j < t.length; j++) v[t[j].y * N + t[j].x] = 1;
@@ -343,19 +353,29 @@
   /* What player p knows under fog: enemy pieces outside vision are dropped (bases stay). */
   function fogView(s, p) {
     var c = clone(s), v = visible(s, p);
-    c.units = c.units.filter(function (u) { return u.owner === p || u.hp !== undefined || v[u.y * N + u.x]; });
+    c.units = c.units.filter(function (u) { return u.owner === p || u.hp !== undefined || v[u.y * s.m.n + u.x]; });
     return index(c);
   }
 
   function serialize(s) { return JSON.parse(JSON.stringify(s)); }
-  function hydrate(o) { return index(o); }
+
+  /* Games saved before there were maps were all played on Flat Earth, with the springs in another order. */
+  var OLD_SPRINGS = [[2, 8], [6, 8], [1, 6], [7, 6], [1, 4], [4, 4], [7, 4], [1, 2], [7, 2], [2, 0], [6, 0]];
+  function hydrate(o) {
+    if (!o.map) {
+      var m = Maps.get('flat-earth'), old = o.fields || [], fields = m.springs.map(function (c) { return c.cap; });
+      OLD_SPRINGS.forEach(function (q, i) { if (old[i] !== undefined) fields[m.F[q[1] * m.n + q[0]]] = old[i]; });
+      o.map = m.id; o.fields = fields;
+    }
+    return index(o);
+  }
 
   return {
-    N: N, TECH_COST: TECH_COST, BASE_HP: BASE_HP, VISION: VISION, TURN_LIMIT: TURN_LIMIT,
-    DIRS: DIRS, UNITS: UNITS, FACTIONS: FACTIONS, CRYSTALS: CRYSTALS, YIELD: YIELD, FIELD: FIELD,
+    TECH_COST: TECH_COST, BASE_HP: BASE_HP, VISION: VISION,
+    DIRS: DIRS, UNITS: UNITS, FACTIONS: FACTIONS, MAPS: Maps.LIST, map: Maps.get, DEFAULT_MAP: Maps.DEFAULT,
     newGame: newGame, clone: clone, index: index, hydrate: hydrate, serialize: serialize,
     legalActions: legalActions, unitTargets: unitTargets, isLegal: isLegal, apply: apply,
     income: income, spawnSquares: spawnSquares, pairSquare: pairSquare, canBuild: canBuild,
-    baseOf: baseOf, unitById: unitById, visible: visible, fogView: fogView, inside: inside, side: side
+    baseOf: baseOf, unitById: unitById, visible: visible, fogView: fogView
   };
 });

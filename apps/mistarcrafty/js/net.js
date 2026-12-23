@@ -5,9 +5,10 @@
 (function (root) {
   'use strict';
 
-  var PREFIX = 'miskirmish-1-';
+  var PREFIX = 'mistarcrafty-2-';   // the number changes whenever the rules do, so old copies cannot join new games
   var ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0, 1
   var PING_MS = 4000, DEAD_MS = 13000;
+  var LINK_MS = 22000;   // how long two devices get to reach each other before the attempt is called off
 
   function makeCode() {
     var out = '', buf = new Uint8Array(5);
@@ -21,8 +22,8 @@
   /* A guest keeps one id for the session, so the host can tell a returning friend from a third player. */
   var CID = (function () {
     var v = null;
-    try { v = root.sessionStorage.getItem('miskirmish.cid'); } catch (e) {}
-    if (!v) { v = makeCode() + makeCode(); try { root.sessionStorage.setItem('miskirmish.cid', v); } catch (e) {} }
+    try { v = root.sessionStorage.getItem('mistarcrafty.cid'); } catch (e) {}
+    if (!v) { v = makeCode() + makeCode(); try { root.sessionStorage.setItem('mistarcrafty.cid', v); } catch (e) {} }
     return v;
   })();
 
@@ -31,7 +32,14 @@
      h.onConnect()      the other player is linked
      h.onMessage(msg)
      h.onDisconnect()   the link dropped (the guest retries by itself)
-     h.onError(kind)    'no-lobby' | 'code-taken' | 'offline' | 'unsupported' | 'full' */
+     h.onError(kind)    'no-lobby' | 'code-taken' | 'offline' | 'unsupported' | 'full' | 'no-route'
+     h.onStage(stage)   optional progress before a link exists. Guest: 'service' (reached the lobby service),
+                        'found' (the host answered; the two devices are now trying to reach each other).
+                        Host: 'knock' (someone is connecting), 'knock-failed' (they could not get through).
+
+     Finding a lobby and linking to it are separate steps. The broker only passes notes between the two
+     devices; the link itself is direct, and some networks (many mobile carriers, guest Wi-Fi, offices)
+     do not allow that. 'no-route' and 'knock-failed' are that case. */
   function open(role, code, h) {
     if (useLocal()) return openLocal(role, code, h);
     var inner = null, closed = false;
@@ -56,20 +64,53 @@
     root.document.head.appendChild(s);
   }
 
+  /* How to reach the broker and how the two devices may link.
+     ?broker=host:port points the game at a PeerJS broker of your own (for testing: `npx peerjs --port 9000`). */
+  function peerOptions() {
+    var o = { debug: 0, config: { iceServers: [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+      // PeerJS's own free relay, for networks that block direct links; it comes with no promises
+      { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }
+    ] } };
+    // ?ice=relay allows only relayed links: a way to check whether the relay works from a given network
+    if (/[?&]ice=relay\b/.test(root.location.search)) o.config.iceTransportPolicy = 'relay';
+    var m = /[?&]broker=([\w.-]+):(\d+)/.exec(root.location.search);
+    if (m) { o.host = m[1]; o.port = +m[2]; o.path = '/'; o.secure = false; }
+    return o;
+  }
+
   function openPeer(role, code, h) {
     if (!root.Peer || !root.RTCPeerConnection) { setTimeout(function () { h.onError('unsupported'); }, 0); return dummy(); }
-    var id = PREFIX + code, closed = false, conn = null, linked = false, lastSeen = 0, timers = [], guestCid = null;
+    var id = PREFIX + code, closed = false, conn = null, linked = false, everLinked = false, giveUp = false, lastSeen = 0, timers = [], guestCid = null;
     var peer;
-    try { peer = role === 'host' ? new root.Peer(id, { debug: 0 }) : new root.Peer({ debug: 0 }); }
+    try { peer = role === 'host' ? new root.Peer(id, peerOptions()) : new root.Peer(peerOptions()); }
     catch (e) { setTimeout(function () { h.onError('unsupported'); }, 0); return dummy(); }
 
     function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); return t; }
+    function stage(s) { if (!closed && h.onStage) h.onStage(s); }
+
+    /* Watches one connection attempt until it links or fails, and reports which. */
+    function watch(c) {
+      var done = false, pc = c.peerConnection;
+      function fail() {
+        if (done || closed || c.open) return;
+        done = true;
+        if (role === 'host') { if (conn === c) { conn = null; try { c.close(); } catch (e) {} } stage('knock-failed'); }
+        else if (!everLinked) { giveUp = true; drop(c); h.onError('no-route'); }
+        else drop(c);
+      }
+      if (pc && pc.addEventListener) {
+        pc.addEventListener('signalingstatechange', function () { if (role === 'guest' && pc.signalingState === 'stable' && pc.remoteDescription && !c.open) stage('found'); });
+        pc.addEventListener('iceconnectionstatechange', function () { if (pc.iceConnectionState === 'failed') fail(); });
+      }
+      later(fail, LINK_MS);
+    }
 
     function wire(c) {
       conn = c;
       c.on('open', function () {
         if (closed || conn !== c) return;
-        linked = true; lastSeen = Date.now(); h.onConnect();
+        linked = everLinked = true; lastSeen = Date.now(); h.onConnect();
       });
       c.on('data', function (d) {
         if (conn !== c) return;
@@ -86,17 +127,16 @@
       conn = null;
       try { c.close(); } catch (e) {}
       if (linked) { linked = false; if (!closed) h.onDisconnect(); }
-      if (!closed && role === 'guest') later(dial, 2500);
+      if (!closed && !giveUp && role === 'guest') later(dial, 2500);
     }
     function dial() {
       if (closed || conn) return;
       if (peer.disconnected && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} later(dial, 1500); return; }
       var c = peer.connect(id, { reliable: true, metadata: { cid: CID } });
-      wire(c);
-      later(function () { if (conn === c && !c.open) drop(c); }, 9000);
+      wire(c); watch(c);
     }
 
-    peer.on('open', function () { if (role === 'host') h.onReady(); else dial(); });
+    peer.on('open', function () { if (role === 'host') h.onReady(); else { stage('service'); dial(); } });
     peer.on('connection', function (c) {
       var cid = c.metadata && c.metadata.cid;
       if (conn && conn.open && cid !== guestCid) { // a third player: turn them away
@@ -109,12 +149,13 @@
         if (linked) { linked = false; h.onDisconnect(); }
       }
       guestCid = cid;
-      wire(c);
+      wire(c); watch(c);
+      if (!linked) stage('knock');
     });
     peer.on('disconnected', function () { if (!closed) later(function () { if (!closed && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} } }, 1200); });
     peer.on('error', function (err) {
       var type = err && err.type;
-      if (type === 'peer-unavailable') { if (!linked) h.onError('no-lobby'); if (conn && !conn.open) conn = null; if (role === 'guest') later(dial, 3000); }
+      if (type === 'peer-unavailable') { if (!linked) h.onError('no-lobby'); if (conn && !conn.open) conn = null; if (role === 'guest' && !giveUp) later(dial, 3000); }
       else if (type === 'unavailable-id') h.onError('code-taken');
       else if (type === 'browser-incompatible') h.onError('unsupported');
       else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') h.onError('offline');
@@ -137,7 +178,7 @@
 
     return {
       send: function (m) { if (conn && conn.open) { try { conn.send(m); return true; } catch (e) {} } return false; },
-      retry: function () { if (role === 'guest') { if (!conn) dial(); } else wake(); },
+      retry: function () { if (role === 'guest') { giveUp = false; if (!conn) dial(); } else wake(); },
       close: function () {
         closed = true; clearInterval(beat); timers.forEach(clearTimeout);
         root.document.removeEventListener('visibilitychange', wake);

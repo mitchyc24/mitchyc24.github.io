@@ -70,7 +70,7 @@
   var VG = { a: '#ffc933', b: '#ece8dc', b2: '#c9c2ae', k: '#2f3f73' };
   var FD = { a: '#3ea6ff', b: '#5d6978', b2: '#3d4650', k: '#8c98a8', d: '#252b33' };
   var ACCENT = { swarm: SW.a, vanguard: VG.a, foundry: FD.a };
-  var MINT = '#7df0cf', MINT2 = '#b9fff0', STONE = '#6c7786';
+  var MINT = '#7df0cf', MINT2 = '#b9fff0', STONE = '#6c7786', ROCK2 = '#7d8897';
   var TEAM = { you: '#f2eee4', foe: '#d83a31' };
 
   /* ---------- models ---------- */
@@ -200,6 +200,11 @@
     // crystal fields sit at the back of their square so a worker can stand in front of them
     field1: function () { return shards([[-0.24, -0.22, 1, 8], [-0.02, -0.36, 0.75, -10], [-0.36, 0, 0.6, 12]], MINT); },
     field2: function () { return shards([[-0.26, -0.26, 1.4, 6], [0.02, -0.38, 1, -10], [-0.38, 0.02, 1, 12], [0.28, -0.36, 0.7, -14], [-0.36, 0.28, 0.7, 10]], MINT); },
+    rock: function () { return [
+      lathe(STONE, 6, [[0.3, 0], [0.34, 0.14], [0.25, 0.34], [0.1, 0.44], [0, 0.46]], 15).sc(1.05, 0.95, 1),
+      lathe(ROCK2, 5, [[0.15, 0], [0.17, 0.08], [0.1, 0.2], [0, 0.24]], 40).at(0.24, 0.2, 0),
+      lathe(ROCK2, 5, [[0.11, 0], [0.12, 0.06], [0.06, 0.15], [0, 0.17]], 10).at(-0.27, -0.1, 0)
+    ]; },
     dry: function () { return [[-0.24, -0.22], [-0.02, -0.36], [-0.36, 0]].map(function (p) { return lathe(STONE, 4, [[0.07, 0], [0.04, 0.07], [0, 0.1]], 45).at(p[0], p[1], 0); }); }
   };
   function shards(list, c) {
@@ -207,7 +212,7 @@
       return lathe(i === 0 ? MINT2 : c, 4, [[0, 0], [0.1, 0.16], [0.075, 0.4], [0, 0.56]], 45).glow().sc(s[2]).ry(s[3]).at(s[0], s[1], 0);
     });
   }
-  var BASES = { hive: 1, citadel: 1, forge: 1 }, SCENERY = { field1: 1, field2: 1, dry: 1 }, SHIELDED = { sentinel: 1, lancer: 1, paragon: 1 };
+  var BASES = { hive: 1, citadel: 1, forge: 1 }, SCENERY = { field1: 1, field2: 1, dry: 1, rock: 1 }, SHIELDED = { sentinel: 1, lancer: 1, paragon: 1 };
 
   /* ---------- projection and shading ---------- */
   function shade(hex, s) {
@@ -265,11 +270,12 @@
     var key = type + '-' + face + '-' + (team || 'x');
     if (cache[key]) return cache[key];
     var parts = flat(MODELS[type]()), s = SCENERY[type] ? 1 : (BASES[type] ? BASE_SCALE : UNIT_SCALE);
-    parts.forEach(function (p) { if (face === 's') p.rz(180); p.sc(s); });
+    var turn = { n: 0, e: 90, s: 180, w: 270 }[face] || 0;
+    parts.forEach(function (p) { if (turn) p.rz(turn); p.sc(s); });
     if (team) parts.push(lathe(TEAM[team], 14, [[0.5, 0], [0.5, 0.05]]).sc(BASES[type] ? 1.16 : 1).under());
     var r = draw(parts), id = 'spr-' + key;
-    var shadow = team || SCENERY[type] ? '' : '<ellipse cx="5" cy="4" rx="' + (BASES[type] ? 58 : 34) + '" ry="' + ((BASES[type] ? 58 : 34) * COS).toFixed(1) + '" fill="#000" opacity=".22"/>';
-    if (shadow) { // keep the shadow inside a cropped icon
+    var shadow = type === 'rock' ? '<ellipse cx="5" cy="4" rx="44" ry="' + (44 * COS).toFixed(1) + '" fill="#000" opacity=".22"/>' : team || SCENERY[type] ? '' : '<ellipse cx="5" cy="4" rx="' + (BASES[type] ? 58 : 34) + '" ry="' + ((BASES[type] ? 58 : 34) * COS).toFixed(1) + '" fill="#000" opacity=".22"/>';
+    if (shadow && type !== 'rock') { // keep the shadow inside a cropped icon
       var sr = BASES[type] ? 58 : 34;
       r.left = Math.min(r.left, 5 - sr); r.right = Math.max(r.right, 5 + sr); r.bottom = Math.max(r.bottom, 4 + sr * COS);
     }
@@ -291,7 +297,7 @@
   }
 
   /* svg(type, opts) -> markup for one sprite.
-     opts.face  'n' (default) or 's': which way the figure looks
+     opts.face  'n' (default), 'e', 's' or 'w': which way the figure looks; n is away from the viewer
      opts.team  'you' or 'foe': adds the coloured base the figure stands on
      opts.fit   crop to the figure, for icons; otherwise the shared board frame is used
      opts.cls   extra class names */

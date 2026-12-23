@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>miStarCrafty</title>
-<meta name="claude:search" content="miStarCrafty is a two-player strategy board game on a 9 by 9 grid, like chess crossed with a real-time strategy game. You pick one of three factions, mine mineral springs with workers, build pieces, research a power unit and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. Isometric board in light or dark with low-poly figures: magenta Zlurg, gold Protoast, blue Errans.">
+<meta name="claude:search" content="miStarCrafty is a two-player strategy board game, like chess crossed with a real-time strategy game. You pick one of three factions and a map with rocks, ramps and high ground, mine mineral springs, build pieces and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. The board zooms, turns and can be seen tilted or top-down, in light or dark, with animated 3D figures or low-poly ones: magenta Zlurg, gold Protoast, blue Errans.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#eef2f6" media="(prefers-color-scheme: light)">
@@ -17,12 +17,13 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
 /* Plan: a night-ops sector chart seen at an isometric tilt. Amber interface, mineral springs in mint.
-   Pieces are low-poly figures; each faction has its own accent (magenta, gold, blue) and the base a
-   figure stands on shows whose it is: ivory for yours, red for the enemy's.
+   Pieces are 3D figures, animated or low-poly; each faction has its own accent (magenta, gold, blue) and
+   the base a figure stands on shows whose it is: ivory for yours, red for the enemy's. High ground is
+   drawn lighter than low ground, with shaded cliff walls.
    Light theme by default, dark under prefers-color-scheme. */
 :root{
   color-scheme:light dark;
-  --ink:#eef2f6; --deck:#ffffff; --line:#c6d0dc; --cell-a:#dde5ee; --cell-b:#d2dce8;
+  --ink:#eef2f6; --deck:#ffffff; --line:#c6d0dc; --cell-a:#d7e0ea; --cell-b:#ccd7e3; --hi-a:#f7f9fc; --hi-b:#ecf1f6;
   --text:#122033; --muted:#55657a; --soft:#2c3a4c;
   --you:#e8950f; --foe:#2f86d6; --crystal:#0c8f71; --danger:#d23a2e;
   --on-accent:#0c1118; --shield:#b07a00;
@@ -33,7 +34,7 @@
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --ink:#0c1118; --deck:#131b26; --line:#263344; --cell-a:#172130; --cell-b:#1b2737;
+    --ink:#0c1118; --deck:#131b26; --line:#263344; --cell-a:#172130; --cell-b:#1b2737; --hi-a:#2a3b52; --hi-b:#30435c;
     --text:#e7edf5; --muted:#8c9bb0; --soft:#c3cedb;
     --you:#f5a93b; --foe:#5cb3ff; --crystal:#7df0cf; --danger:#ff6257;
     --shield:#ffe08a;
@@ -54,7 +55,7 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
     <!-- ../../ is the miApps hub. -->
     <a class="home" href="../../">&larr; miApps</a>
     <header class="mast">
-      <p class="eyebrow">9 × 9 · two players</p>
+      <p class="eyebrow">Two players · five maps</p>
       <h1>miStarCrafty</h1>
       <p class="tag">Mine mineral water, build an army, break their base. One action a turn.</p>
     </header>
@@ -65,6 +66,7 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
       <button class="btn" id="go-host">Host a game</button>
       <button class="btn" id="go-join">Join with a code</button>
       <button class="btn ghost" id="go-rules">How to play</button>
+      <button class="btn ghost" id="go-settings">Settings</button>
       <button class="btn ghost" id="btn-install" hidden>Install the app</button>
     </nav>
   </section>
@@ -77,6 +79,9 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
     <div class="seg" id="pick-foe" role="group" aria-label="Opponent faction">
       <button data-v="random" class="on">Random</button><button data-v="swarm">Zlurg</button><button data-v="vanguard">Protoast</button><button data-v="foundry">Errans</button>
     </div>
+    <h3>Map</h3>
+    <div class="maps" id="maps-ai"></div>
+    <p class="mapnote" id="mapnote-ai"></p>
     <h3>Difficulty</h3>
     <div class="seg" id="pick-level" role="group" aria-label="Difficulty">
       <button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button>
@@ -95,6 +100,9 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
     </div>
     <h3>Your faction</h3>
     <div class="factions" id="pick-host"></div>
+    <h3>Map</h3>
+    <div class="maps" id="maps-host"></div>
+    <p class="mapnote" id="mapnote-host"></p>
     <label class="switch" for="fog-host"><input type="checkbox" id="fog-host"><span><b>Fog of war</b><small>Each player only sees squares near their own pieces.</small></span></label>
     <button class="btn primary" id="start-host" disabled>Start game</button>
   </section>
@@ -108,7 +116,7 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
       <p class="status" id="join-status" aria-live="polite"></p>
     </form>
     <div id="join-lobby" hidden>
-      <p class="lobby-facts">Host plays <b id="join-hostf">…</b> · Fog of war <b id="join-fog">off</b></p>
+      <p class="lobby-facts">Host plays <b id="join-hostf">…</b> · Map <b id="join-map">…</b> · Fog of war <b id="join-fog">off</b></p>
       <h3>Your faction</h3>
       <div class="factions" id="pick-join"></div>
       <button class="btn primary" id="join-ready">Ready</button>
@@ -122,12 +130,16 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
       <span class="bank" id="foe-bank"></span>
       <button class="icon" id="btn-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </header>
-    <div class="board-wrap">
-      <div class="board" id="board">
-        <svg id="slab" viewBox="0 0 1272.8 1045" aria-hidden="true"><path class="l" d="M0 540 L636.4 990 V1030 L0 580Z"/><path class="r" d="M636.4 990 L1272.8 540 V580 L636.4 1030Z"/></svg>
-        <div id="cells"></div>
-        <div id="pieces"></div>
-        <svg id="fx" aria-hidden="true"></svg>
+    <div class="board-area" id="board-area">
+      <div class="tools" role="group" aria-label="Board view">
+        <button type="button" id="turn-map" aria-label="Turn the map a quarter turn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" id="zoom-in" aria-label="Zoom in"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button type="button" id="zoom-out" aria-label="Zoom out" disabled><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
+      <!-- zoom.js scales and shifts the board inside this frame, which clips it -->
+      <div class="board-wrap" id="board-wrap">
+        <!-- board.js draws the ground in here; view-hd.js or view-lowpoly.js adds the figures -->
+        <div class="board" id="board"></div>
       </div>
     </div>
     <div class="ticker" aria-live="polite"><span id="tick-turn">Your move</span><span id="tick-event"></span></div>
@@ -145,11 +157,27 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
   <div class="panel" role="dialog" aria-label="Menu">
     <div class="stack">
       <button class="btn" id="menu-rules">How to play</button>
-      <button class="btn" id="menu-flat">Switch to flat board</button>
+      <button class="btn" id="menu-settings">Settings</button>
       <button class="btn" id="menu-home">Leave to main menu</button>
       <button class="btn danger" id="menu-resign">Resign</button>
       <button class="btn ghost" data-close>Back to the game</button>
     </div>
+  </div>
+</div>
+
+<div class="sheet" id="sheet-settings" hidden>
+  <div class="panel" role="dialog" aria-label="Settings">
+    <header class="bar"><h2>Settings</h2><button class="back" data-close>Close</button></header>
+    <h3>Board view</h3>
+    <div class="seg" id="pick-view" role="group" aria-label="Board view">
+      <button data-v="iso">Tilted</button><button data-v="top">Top-down</button>
+    </div>
+    <p class="mapnote">Tilted shows cliffs as walls. Top-down is a plain grid, with cliffs drawn as heavy lines.</p>
+    <h3>Figures</h3>
+    <div class="seg" id="pick-figs" role="group" aria-label="Figures">
+      <button data-v="hd">Animated 3D</button><button data-v="lowpoly">Low-poly</button>
+    </div>
+    <p class="mapnote" id="figs-note">Animated figures move even when idle and need more from your device. Low-poly figures are still pictures: lighter on the battery, and the fallback where 3D is not available.</p>
   </div>
 </div>
 
@@ -169,7 +197,7 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
   <div class="panel rules" role="dialog" aria-label="How to play">
     <header class="bar"><h2>How to play</h2><button class="back" data-close>Close</button></header>
     <h3>Goal</h3>
-    <p>Break the enemy base. It has 5 health and loses 1 each time one of your pieces hits it. If turn 200 passes, the healthier base wins.</p>
+    <p>Break the enemy base. It has 5 health and loses 1 each time one of your pieces hits it. Each map has a turn limit; if it passes, the healthier base wins.</p>
     <h3>Your turn</h3>
     <p>You take exactly one action:</p>
     <ul>
@@ -179,11 +207,21 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
       <li><b>Research</b> once, for 8 mineral water, to unlock your faction's power piece.</li>
     </ul>
     <h3>Mineral water</h3>
-    <p>A worker standing on a mineral spring mines it at the start of each of your turns: 1 from a small spring, 2 from a rich one in the middle row. Springs run dry. The number on a spring is what is left, so the whole game is fought over a fixed supply. Workers cannot capture, which makes them the best targets on the board.</p>
+    <p>A worker standing on a mineral spring mines it at the start of each of your turns: 1 from a small spring, 2 from a rich one. Springs run dry. The number on a spring is what is left, so the whole game is fought over a fixed supply. Workers cannot capture, which makes them the best targets on the board.</p>
     <h3>Crusts</h3>
     <p>Protoast fighters have a crust, drawn as a glowing dome around the figure. The first hit breaks the crust and the attacker stays where it is. A second hit captures. A broken crust re-toasts when the piece stands beside its own Breadbox and goes one enemy turn without being hit.</p>
+    <h3>Terrain</h3>
+    <ul>
+      <li><b>Rocks</b> block movement and straight shots. Hopralisks jump them and Sewage Tanks lob over them.</li>
+      <li><b>High ground</b> is drawn lighter and raised. Pieces walk up or down only over a <b>ramp</b>, which makes ramps the chokepoints. Hopralisks jump cliffs.</li>
+      <li><b>Guns</b> cannot fire at or across ground higher than their own, and reach 1 square further at anything standing lower. Lobbed shells ignore cliffs.</li>
+    </ul>
+    <h3>Looking around</h3>
+    <p>Pinch the board, or use + and −, to zoom; drag to move around once zoomed in. The round arrow turns the map a quarter turn. You can play at any zoom and from any side, and Settings has a top-down view.</p>
     <h3>Fog of war</h3>
-    <p>With fog on, you see squares within 2 of your pieces, plus any square they could move to or strike. Mineral springs and both bases are always visible.</p>
+    <p>With fog on, you see squares within 2 of your pieces (3 from high ground), plus any square they could move to or strike. Terrain, mineral springs and both bases are always visible.</p>
+    <h3>Maps</h3>
+    <div id="rules-maps"></div>
     <h3>The factions</h3>
     <p>The Zlurg are magenta, the Protoast gold and the Errans blue. Your figures stand on ivory bases and the enemy's on red, so mirror matches stay readable.</p>
     <p class="legend"><span><i class="k mv"></i>moves and captures</span><span><i class="k st"></i>moves only</span><span><i class="k fi"></i>fires</span></p>
@@ -192,9 +230,14 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
 </div>
 
 <script src="js/sprites.js"></script>
+<script src="js/maps.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/net.js"></script>
+<script src="js/board.js"></script>
+<script src="js/zoom.js"></script>
+<script src="js/view-lowpoly.js"></script>
+<script src="js/view-hd.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
