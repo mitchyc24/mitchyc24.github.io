@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
 
-  var PREFIX = 'miskirmish-1-';
+  var PREFIX = 'mistarcrafty-2-';   // the number changes whenever the rules do, so old copies cannot join new games
   var ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0, 1
   var PING_MS = 4000, DEAD_MS = 13000;
 
@@ -21,8 +21,8 @@
   /* A guest keeps one id for the session, so the host can tell a returning friend from a third player. */
   var CID = (function () {
     var v = null;
-    try { v = root.sessionStorage.getItem('miskirmish.cid'); } catch (e) {}
-    if (!v) { v = makeCode() + makeCode(); try { root.sessionStorage.setItem('miskirmish.cid', v); } catch (e) {} }
+    try { v = root.sessionStorage.getItem('mistarcrafty.cid'); } catch (e) {}
+    if (!v) { v = makeCode() + makeCode(); try { root.sessionStorage.setItem('mistarcrafty.cid', v); } catch (e) {} }
     return v;
   })();
 

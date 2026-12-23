@@ -128,19 +128,20 @@
       "updated": "2026-12-15"
     },
     {
-      "id": "miskirmish",
+      "id": "mistarcrafty",
       "name": "miStarCrafty",
-      "tagline": "A 9×9 strategy board game: chess crossed with a StarCraft parody. Lead the Zlurg, the Protoast or the Errans, mine mineral water, build an army and break the enemy base, one action a turn. Play the AI or a friend with a lobby code, with optional fog of war.",
-      "path": "apps/miskirmish/",
+      "tagline": "A strategy board game: chess crossed with a StarCraft parody. Lead the Zlurg, the Protoast or the Errans across maps with rocks, ramps and high ground, against the AI or a friend with a lobby code.",
+      "path": "apps/mistarcrafty/",
       "action": "Play",
-      "icon": "apps/miskirmish/icon.svg",
+      "icon": "apps/mistarcrafty/icon.svg",
       "color": "#F5A93B",
       "category": "Games",
       "tags": ["game", "miskirmish", "parody", "board game", "strategy", "chess", "starcraft", "rts", "1v1", "multiplayer", "ai", "fog of war", "turn-based", "pwa"],
       "platforms": ["phone", "tablet", "desktop"],
       "status": "beta",
       "added": "2026-12-20",
-      "updated": "2026-12-22"
+      "updated": "2026-12-22",
+      "aliases": ["apps/miskirmish/"]
     }
   ]
 }

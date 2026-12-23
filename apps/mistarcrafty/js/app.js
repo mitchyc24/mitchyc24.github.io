@@ -1,10 +1,11 @@
-/* miStarCrafty interface: screens, board, lobby, and the glue between engine, AI and network. */
+/* miStarCrafty interface: screens, lobby, and the glue between the rules (engine.js), the AI, the network,
+   the ground (board.js) and the figures on it (view-hd.js or view-lowpoly.js). */
 (function () {
   'use strict';
 
-  var E = Engine, N = E.N, U = E.UNITS, F = E.FACTIONS;
+  var E = Engine, U = E.UNITS, F = E.FACTIONS;
   var SLOT = (/[?&]slot=(\w+)/.exec(location.search) || [])[1] || '1'; // lets two test tabs in one browser keep separate saves
-  var SAVE_KEY = 'miskirmish.save.' + SLOT, PREF_KEY = 'miskirmish.prefs.1';
+  var SAVE_KEY = 'mistarcrafty.save.' + SLOT, PREF_KEY = 'mistarcrafty.prefs.1';
   var $ = function (s) { return document.querySelector(s); };
   var el = function (tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 
@@ -12,13 +13,13 @@
   var DESC = {
     worker: 'Worker. Steps 1 square. Mines the mineral spring it stands on. Cannot capture.',
     biter: 'Steps 1 square in any direction and captures there. Hatches two at a time.',
-    leaper: 'Jumps like a chess knight, over anything in the way.',
+    leaper: 'Jumps like a chess knight, over pieces, rocks and cliffs.',
     ravager: 'Slides up to 3 squares in any direction.',
     sentinel: 'Steps 1 square in any direction. Has a crust.',
     lancer: 'Slides up to 3 squares diagonally. Has a crust.',
     paragon: 'Slides up to 4 squares in any direction. Has a crust.',
-    gunner: 'Steps 1 square. Fires up to 3 squares in a straight line. The first piece in the way blocks the shot.',
-    mortar: 'Steps 1 square straight. Lobs shells 2 to 4 squares in a straight line, over other pieces. Cannot hit the square next to it.',
+    gunner: 'Steps 1 square. Fires up to 3 squares in a straight line. The first piece or rock in the way blocks the shot.',
+    mortar: 'Steps 1 square straight. Lobs shells 2 to 4 squares in a straight line, over pieces, rocks and cliffs. Cannot hit the square next to it.',
     titan: 'Steps 1 square. Fires up to 3 squares in all eight directions.',
     base: 'Base. New pieces appear beside it. It falls after 5 hits.'
   };
@@ -30,6 +31,29 @@
   /* ---------- small helpers ---------- */
   function store(key, val) { try { if (val === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
   function load(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
+
+  /* The game used to live at apps/miskirmish/. Carry its saved game and settings over once, and retire the
+     offline copy it left on this device, so the old address stops serving the old game. */
+  (function () {
+    try {
+      ['save.' + SLOT, 'prefs.1'].forEach(function (k) {
+        var old = localStorage.getItem('miskirmish.' + k);
+        if (old === null) return;
+        if (localStorage.getItem('mistarcrafty.' + k) === null) localStorage.setItem('mistarcrafty.' + k, old);
+        localStorage.removeItem('miskirmish.' + k);
+      });
+    } catch (e) {}
+    try {
+      var oldScope = new URL('../miskirmish/', location.href).href;
+      if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { if (r.scope === oldScope) r.unregister(); });
+      }).catch(function () {});
+      if (window.caches) caches.keys().then(function (keys) {
+        keys.forEach(function (k) { if (/^miskirmish-/.test(k)) caches.delete(k); });
+      }).catch(function () {});
+    } catch (e) {}
+  })();
+
   var prefs = load(PREF_KEY) || {};
   function pref(k, v) { if (v !== undefined) { prefs[k] = v; store(PREF_KEY, prefs); } return prefs[k]; }
 
@@ -54,29 +78,51 @@
     });
   }
   function segValue(id) { var b = $('#' + id + ' .on'); return b ? b.dataset.v : null; }
-  function wireSeg(id, prefKey) {
-    var box = $('#' + id), saved = pref(prefKey);
+  function wireSeg(id, prefKey, onChange, start) {
+    var box = $('#' + id), saved = start || pref(prefKey);
     Array.prototype.forEach.call(box.children, function (b) {
       if (saved) b.classList.toggle('on', b.dataset.v === saved);
       b.type = 'button';
       b.onclick = function () {
         Array.prototype.forEach.call(box.children, function (c) { c.classList.toggle('on', c === b); });
         pref(prefKey, b.dataset.v);
+        if (onChange) onChange(b.dataset.v);
       };
     });
   }
 
+  /* ---------- map picker ---------- */
+  var mapPick = { ai: E.map(pref('map')) ? pref('map') : 'random', host: E.map(pref('map')) ? pref('map') : 'random' };
+  function drawMaps(which, onPick) {
+    var box = $('#maps-' + which), cur = mapPick[which];
+    var html = '<button type="button" data-v="random"' + (cur === 'random' ? ' class="on"' : '') + '><span class="thumb rnd">?</span><b>Random</b><small>any map</small></button>';
+    E.MAPS.forEach(function (m) {
+      html += '<button type="button" data-v="' + m.id + '"' + (cur === m.id ? ' class="on"' : '') + '>' + Board.thumb(m) + '<b>' + m.name + '</b><small>' + m.n + ' × ' + m.n + '</small></button>';
+    });
+    box.innerHTML = html;
+    $('#mapnote-' + which).textContent = E.map(cur) ? E.map(cur).blurb : 'A map is drawn from the pool when the game starts.';
+    box.onclick = function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      mapPick[which] = b.dataset.v; pref('map', b.dataset.v);
+      drawMaps(which, onPick);
+      if (onPick) onPick();
+    };
+  }
+  function resolveMap(v) { return E.map(v) ? v : E.MAPS[Math.floor(Math.random() * E.MAPS.length)].id; }
+  function mapLabel(v) { return E.map(v) ? E.map(v).name : 'Random'; }
+
   /* ---------- game state ---------- */
   var G = null;          // the running game
   var net = null, L = null; // network session and lobby
-  var cells = [], fieldEls = [], pieceEls = {};
+  var board = null, view = null, hdOK = !!(window.ViewHD && ViewHD.supported());
+  var REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function startGame(cfg) {
     G = {
       mode: cfg.mode, me: cfg.me, flip: cfg.me === 1, state: cfg.state, level: cfg.level || 'normal',
       sel: null, targets: [], build: null, inspect: null, note: '', busy: false,
-      over: cfg.state.winner !== null, reveal: cfg.state.winner !== null, reason: null, lastAI: null, asked: false,
-      flat: !!pref('flat')
+      over: cfg.state.winner !== null, reveal: cfg.state.winner !== null, reason: null, lastAI: null, asked: false
     };
     buildBoard();
     var mine = F[G.state.players[G.me].faction], theirs = F[G.state.players[1 - G.me].faction];
@@ -86,7 +132,7 @@
     $('#you-badge').innerHTML = tokenSVG(mine.base, 'you');
     $('#foe-badge').innerHTML = tokenSVG(theirs.base, 'foe');
     $('#you-faction').textContent = mine.name;
-    $('#foe-faction').textContent = theirs.name + (G.state.fog ? ' · fog' : '');
+    $('#foe-faction').textContent = theirs.name + ' · ' + G.state.m.name + (G.state.fog ? ' · fog' : '');
     $('#foe-name').textContent = G.mode === 'ai' ? 'AI · ' + G.level : 'Friend';
     sheet('over', false); sheet('menu', false);
     show('game');
@@ -95,51 +141,32 @@
     if (!G.over && G.mode === 'ai' && G.state.turn !== G.me) aiTurn();
   }
 
-  function viewXY(x, y) { return G.flip ? [N - 1 - x, N - 1 - y] : [x, y]; }
-
-  /* Where a square sits on screen, in squares from the board's middle: [right, down, nearness].
-     Tilted, the board is a diamond leaned back Sprites.TILT degrees; flat, it is a plain grid.
-     The same angle is written into css/app.css (.board.iso) and the slab in index.html. */
-  var ISO = { W: 9 * Math.SQRT2, TOP: 0.9, HALF: 4.5 * Math.SQRT2 * Sprites.COS };
-  function spot(x, y) {
-    var v = viewXY(x, y), px = v[0] - 4, py = v[1] - 4;
-    if (G.flat) return [px, py, v[1]];
-    return [(px - py) * Math.SQRT1_2, (px + py) * Math.SQRT1_2 * Sprites.COS, px + py + 8];
+  /* Which figures to draw: the player's choice, else animated 3D unless they asked their device for less motion. */
+  function figsWanted() {
+    var p = pref('figs');
+    if (p !== 'hd' && p !== 'lowpoly') p = REDUCED ? 'lowpoly' : 'hd';
+    return p === 'hd' && !hdOK ? 'lowpoly' : p;
   }
-  function place(el, x, y, dx, dy, z) {
-    var s = spot(x, y);
-    el.style.left = 'calc(var(--ox) + var(--u) * ' + (s[0] + (dx || 0)).toFixed(4) + ')';
-    el.style.top = 'calc(var(--oy) + var(--u) * ' + (s[1] + (dy || 0)).toFixed(4) + ')';
-    el.style.zIndex = z !== undefined ? z : Math.round(s[2] * 10) + 10;
+  function tearDown() {
+    if (view) { view.destroy(); view = null; }
+    if (board) { board.destroy(); board = null; }
   }
-  /* The board's size and middle on the page right now, in pixels. */
-  function geom() {
-    var r = $('#board').getBoundingClientRect(), u;
-    if (G.flat) { u = r.width / 9; return { r: r, u: u, ox: r.left + 4.5 * u, oy: r.top + 4.5 * u }; }
-    u = r.width / ISO.W;
-    return { r: r, u: u, ox: r.left + r.width / 2, oy: r.top + (ISO.TOP + ISO.HALF) * u };
-  }
-
+  /* Builds the ground (board.js) and the figures on it. The low-poly figures are always available; the
+     animated ones need the 3D library, so they take over once it has loaded. */
   function buildBoard() {
-    var box = $('#cells');
-    $('#board').classList.toggle('iso', !G.flat);
-    box.innerHTML = ''; $('#pieces').innerHTML = ''; $('#fx').innerHTML = '';
-    cells = []; fieldEls = []; pieceEls = {};
-    for (var vi = 0; vi < N * N; vi++) {
-      var vx = vi % N, vy = (vi / N) | 0, t = viewXY(vx, vy);
-      var c = el('button', 'cell' + ((vx + vy) % 2 ? ' alt' : ''));
-      c.type = 'button'; c.dataset.x = t[0]; c.dataset.y = t[1];
-      c.setAttribute('aria-label', 'Square ' + 'abcdefghi'[t[0]] + (N - t[1]));
-      box.appendChild(c);
-      cells[t[1] * N + t[0]] = c;
+    tearDown();
+    var b = board = Board.create($('#board'), G.state.m, G.flip, onCell), game = G;
+    function hd() {
+      try { return ViewHD.create(b, game.me); }
+      catch (e) { hdOK = false; var c = $('#gl'); if (c) c.remove(); return null; }
     }
-    // crystal fields stand on the board like pieces; their counts float above everything
-    E.CRYSTALS.forEach(function (cr, i) {
-      var f = el('div', 'piece field'), lab = el('i', 'cnt');
-      place(f, cr.x, cr.y, 0, 0, Math.round(spot(cr.x, cr.y)[2] * 10) + 9);
-      if (G.flat) place(lab, cr.x, cr.y, 0.32, 0.34, 990); else place(lab, cr.x, cr.y, 0, 0.36, 990);
-      $('#pieces').appendChild(f); $('#pieces').appendChild(lab);
-      fieldEls[i] = { el: f, lab: lab, kind: '' };
+    if (figsWanted() === 'hd' && ViewHD.ready()) view = hd();
+    if (!view) view = ViewLowPoly.create(b, G.me);
+    if (figsWanted() === 'hd' && view.kind !== 'hd') ViewHD.load().then(function (ok) {
+      if (!ok) { hdOK = false; return; }
+      if (G !== game || board !== b || figsWanted() !== 'hd' || view.kind === 'hd') return;
+      var v = hd();
+      if (v) { view.destroy(); view = v; render(); }
     });
   }
 
@@ -157,73 +184,43 @@
     var vis = G.vis = fogged ? E.visible(s, me) : null;
     var i, u;
 
-    for (i = 0; i < N * N; i++) {
-      var c = cells[i];
-      c.classList.toggle('fog', !!vis && !vis[i]);
-      c.classList.remove('sel', 'move', 'atk', 'spawn', 'tmove', 'tatk', 'last');
-    }
+    var marks = [], n = s.m.n;
     var last = s.last;
     if (last && last.to) {
       var mineAct = last.p === me, targetMine = !mineAct && (last.kind === 'shot' || last.kind === 'strike');
       [last.from, last.to, last.to2].forEach(function (sq, k) {
-        if (!sq) return;
-        var idx = sq[1] * N + sq[0];
-        if (!vis || vis[idx] || (k === 1 && targetMine)) cells[idx].classList.add('last');
+        if (sq && (!vis || vis[sq[1] * n + sq[0]] || (k === 1 && targetMine))) marks.push({ x: sq[0], y: sq[1], k: 'last' });
       });
     }
     if (G.sel !== null) {
       u = E.unitById(V, G.sel);
       if (u) {
-        cells[u.y * N + u.x].classList.add('sel');
-        G.targets.forEach(function (t) { cells[t.y * N + t.x].classList.add(t.atk ? 'atk' : 'move'); });
+        marks.push({ x: u.x, y: u.y, k: 'sel' });
+        G.targets.forEach(function (t) { marks.push({ x: t.x, y: t.y, k: t.atk ? 'atk' : 'move' }); });
       }
     }
-    if (G.build && G.build !== 'tech') E.spawnSquares(s, me).forEach(function (q) { cells[q[1] * N + q[0]].classList.add('spawn'); });
+    if (G.build && G.build !== 'tech') E.spawnSquares(s, me).forEach(function (q) { marks.push({ x: q[0], y: q[1], k: 'spawn' }); });
     if (G.inspect !== null) {
       u = E.unitById(V, G.inspect);
       if (u) {
-        cells[u.y * N + u.x].classList.add('sel');
-        E.unitTargets(V, u).forEach(function (t) { cells[t.y * N + t.x].classList.add(t.atk ? 'tatk' : 'tmove'); });
+        marks.push({ x: u.x, y: u.y, k: 'sel' });
+        E.unitTargets(V, u).forEach(function (t) { marks.push({ x: t.x, y: t.y, k: t.atk ? 'tatk' : 'tmove' }); });
       }
     }
-
-    for (i = 0; i < fieldEls.length; i++) {
-      var fe = fieldEls[i], cr = E.CRYSTALS[i], kind = s.fields[i] <= 0 ? 'dry' : (cr.v > 1 ? 'field2' : 'field1');
-      if (fe.kind !== kind) { fe.kind = kind; fe.el.innerHTML = Sprites.svg(kind); }
-      var hidden = !!vis && !vis[cr.y * N + cr.x];
-      fe.el.classList.toggle('fogged', hidden); fe.lab.classList.toggle('fogged', hidden);
-      fe.lab.textContent = s.fields[i] > 0 ? s.fields[i] : '';
-    }
-
-    // pieces: create, move, or fade out by id
-    var seen = {};
-    V.units.forEach(function (unit) {
-      seen[unit.id] = 1;
-      var p = pieceEls[unit.id], mine = unit.owner === me;
-      if (!p) {
-        p = el('div', 'piece new' + (unit.hp !== undefined ? ' base' : ''), Sprites.svg(unit.type, { face: mine ? 'n' : 's', team: mine ? 'you' : 'foe' }) + (unit.hp !== undefined ? '<span class="hpn"></span>' : ''));
-        pieceEls[unit.id] = p;
-        $('#pieces').appendChild(p);
-        requestAnimationFrame(function () { requestAnimationFrame(function () { p.classList.remove('new'); }); });
-      }
-      place(p, unit.x, unit.y);
-      p.classList.toggle('sh-up', unit.shield === true);
-      p.classList.toggle('sh-down', unit.shield === false);
-      if (unit.hp !== undefined) p.lastChild.textContent = unit.hp;
+    board.setFog(vis);
+    board.setMarks(marks);
+    s.m.springs.forEach(function (sp, k) {
+      board.label('s' + k, sp.x, sp.y, s.fields[k] > 0 ? s.fields[k] : '', 'cnt' + (vis && !vis[sp.y * n + sp.x] ? ' fogged' : ''), 0.36);
     });
-    Object.keys(pieceEls).forEach(function (id) {
-      if (seen[id]) return;
-      var p = pieceEls[id]; delete pieceEls[id];
-      p.classList.add('gone');
-      setTimeout(function () { p.remove(); }, 230);
-    });
+    for (i = 0; i < 2; i++) { var bs = E.baseOf(s, i); board.label('b' + i, bs.x, bs.y, bs.hp, 'hpn', 0.44); }
+    view.sync({ units: V.units, fields: s.fields, vis: vis, last: s.last });
 
     // heads-up display
     var myBase = E.baseOf(s, me), foeBase = E.baseOf(s, 1 - me);
     $('#you-hp').innerHTML = pips(myBase.hp); $('#foe-hp').innerHTML = pips(foeBase.hp);
     $('#you-bank').innerHTML = s.players[me].crystals + '<small>+' + E.income(s, me) + '</small>';
     $('#foe-bank').innerHTML = fogged ? '' : String(s.players[1 - me].crystals);
-    $('#turn-no').textContent = 'Turn ' + Math.min(s.turnNo, E.TURN_LIMIT);
+    $('#turn-no').textContent = 'Turn ' + Math.min(s.turnNo, s.m.turns);
 
     // nothing to move and nothing affordable: the turn passes by itself
     if (G.passFor !== s.turnNo && canAct()) {
@@ -269,9 +266,9 @@
   function describe(last) {
     if (!last) return 'Tap one of your pieces to move it, or build from the bar below.';
     var me = G.me, mine = last.p === me, vis = G.vis, st = G.state;
-    var sees = function (sq) { return !vis || vis[sq[1] * N + sq[0]]; };
+    var sees = function (sq) { return !vis || vis[sq[1] * st.m.n + sq[0]]; };
     var name = last.unit ? U[last.unit].name : '', dark = 'The enemy did something out of sight.';
-    if (last.timeout) return 'Turn ' + E.TURN_LIMIT + ' has passed.';
+    if (last.timeout) return 'Turn ' + st.m.turns + ' has passed.';
     if (last.kind === 'move') return mine ? 'Your ' + name + ' moved.' : (sees(last.to) || sees(last.from) ? 'Enemy ' + name + ' moved.' : dark);
     if (last.kind === 'build') {
       var n = name + (last.to2 ? ' ×2' : '');
@@ -295,40 +292,21 @@
 
   function fx(last) {
     if (!last || !last.to || (last.kind !== 'shot' && last.kind !== 'strike')) return;
-    var vis = G.vis, mine = last.p === G.me;
-    var ti = last.to[1] * N + last.to[0], fi = last.from[1] * N + last.from[0];
-    var c = cells[ti];
-    c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit');
-    if (last.kind === 'shot' && (!vis || vis[fi] || mine)) {
-      var g = geom(), a = spot(last.from[0], last.from[1]), b = spot(last.to[0], last.to[1]), lift = G.flat ? 0.15 : 0.4;
-      var svg = $('#fx'), line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      svg.setAttribute('viewBox', '0 0 ' + g.r.width + ' ' + g.r.height);
-      line.setAttribute('x1', g.ox - g.r.left + a[0] * g.u); line.setAttribute('y1', g.oy - g.r.top + (a[1] - lift) * g.u);
-      line.setAttribute('x2', g.ox - g.r.left + b[0] * g.u); line.setAttribute('y2', g.oy - g.r.top + (b[1] - lift) * g.u);
-      svg.appendChild(line);
-      setTimeout(function () { line.remove(); }, 500);
-    }
+    board.flash(last.to[0], last.to[1]);
+    view.effect(last, G.vis);
   }
 
   /* ---------- input ---------- */
+  /* Figures overlap the squares behind them, so a tap is read as the figure or the square that was meant. */
   function onBoardTap(e) {
-    if (!G) return;
-    var cell = e.target.closest ? e.target.closest('.cell') : null;
-    if (e.detail === 0 && cell) { onCell(+cell.dataset.x, +cell.dataset.y); return; } // keyboard
-    var g = geom(), sx = (e.clientX - g.ox) / g.u, sy = (e.clientY - g.oy) / g.u, vx, vy;
-    if (G.flat) { vx = Math.floor(sx + 4.5); vy = Math.floor(sy + 4.5); }
-    else {
-      var a = sx * Math.SQRT2, b = sy * Math.SQRT2 / Sprites.COS;
-      vx = Math.floor((a + b) / 2 + 4.5); vy = Math.floor((b - a) / 2 + 4.5);
-    }
-    var ground = vx >= 0 && vy >= 0 && vx < N && vy < N ? viewXY(vx, vy) : null;
-    // the figure under the finger, nearest the camera first
+    if (!G || !board || e.detail === 0) return;                         // keyboard goes through board.js
+    var hit = board.pick(e.clientX, e.clientY), ground = hit.x >= 0 ? [hit.x, hit.y] : null;
     var body = null, best = -1;
-    (G.view || G.state).units.forEach(function (u) {
-      var p = spot(u.x, u.y), h = Sprites.height(u.type);
-      if (Math.abs(sx - p[0]) < 0.36 && sy < p[1] + 0.2 && sy > p[1] - h && p[2] > best) { best = p[2]; body = u; }
+    (G.view || G.state).units.forEach(function (u) {                    // the figure under the finger, nearest first
+      var p = board.spot(u.x, u.y), h = Sprites.height(u.type);
+      if (Math.abs(hit.sx - p[0]) < 0.36 && hit.sy < p[1] + 0.2 && hit.sy > p[1] - h && p[2] > best) { best = p[2]; body = u; }
     });
-    var marked = function (q) { var c = q && cells[q[1] * N + q[0]]; return !!c && /(^| )(move|atk|spawn)( |$)/.test(c.className); };
+    var marked = function (q) { return !!q && board.isMarked(q[0], q[1]); };
     if (body && marked([body.x, body.y])) onCell(body.x, body.y);       // a figure that can be struck
     else if (marked(ground)) onCell(ground[0], ground[1]);              // a marked square, even behind a figure
     else if (body) onCell(body.x, body.y);
@@ -337,7 +315,7 @@
 
   function onCell(x, y) {
     if (!G) return;
-    var s = G.state, V = G.view || s, u = V.g[y * N + x], act = canAct();
+    var s = G.state, V = G.view || s, m = s.m, q = y * m.n + x, u = V.g[q], act = canAct();
     if (act && G.build && G.build !== 'tech') {
       var type = G.build;
       if (E.spawnSquares(s, G.me).some(function (q) { return q[0] === x && q[1] === y; })) { commit({ t: 'b', u: type, x: x, y: y }, true); return; }
@@ -361,10 +339,12 @@
     if (u && keep !== u.id) {
       G.inspect = u.id;
       G.note = (u.owner === G.me ? 'Your ' : 'Enemy ') + U[u.type].name + '. ' + DESC[kindOf(u.type)] + (u.shield === false ? ' Its crust is broken.' : '');
-    } else if (!u && E.FIELD[y * N + x] >= 0) {
-      var fi = E.FIELD[y * N + x], cr = E.CRYSTALS[fi];
-      G.note = s.fields[fi] > 0 ? 'Mineral spring. A worker here mines ' + cr.v + ' mineral water a turn. ' + s.fields[fi] + ' left.' : 'This mineral spring has gone flat.';
-    }
+    } else if (!u && m.F[q] >= 0) {
+      var fi = m.F[q];
+      G.note = s.fields[fi] > 0 ? 'Mineral spring. A worker here mines ' + m.springs[fi].v + ' mineral water a turn. ' + s.fields[fi] + ' left.' : 'This mineral spring has gone flat.';
+    } else if (!u && m.rock[q]) G.note = 'Rock. Blocks movement and straight shots. Hopralisks jump it and Sewage Tanks lob over it.';
+    else if (!u && m.H[q] === 2) G.note = 'High ground, reached only by a ramp. Guns up here fire 1 square further downhill and cannot be shot from below.';
+    else if (!u && m.H[q] === 1) G.note = 'Ramp. The only way to walk between low and high ground.';
     render();
   }
 
@@ -418,7 +398,17 @@
         };
       } catch (e) { workerOK = false; worker = null; }
     }
-    if (worker) { var id = ++seq; pending[id] = { cb: cb, state: state, opts: opts }; worker.postMessage({ id: id, state: state, opts: opts }); }
+    if (worker) {
+      var id = ++seq; pending[id] = { cb: cb, state: state, opts: opts }; worker.postMessage({ id: id, state: state, opts: opts });
+      setTimeout(function () {            // a worker that never answers must not hang the game
+        var p = pending[id];
+        if (!p) return;
+        delete pending[id]; workerOK = false;
+        try { worker.terminate(); } catch (e) {}
+        worker = null;
+        p.cb(AI.choose(E.hydrate(state), opts));
+      }, 9000);
+    }
     else setTimeout(function () { cb(AI.choose(E.hydrate(state), opts)); }, 30);
   }
   function aiTurn() {
@@ -444,7 +434,8 @@
     $('#over-title').textContent = draw ? 'Draw' : (won ? 'Victory' : 'Defeat');
     $('#sheet-over .panel').className = 'panel over ' + (draw ? '' : (won ? 'win' : 'loss'));
     var why;
-    if (reason === 'time') why = draw ? 'Turn ' + E.TURN_LIMIT + ' passed with both bases level.' : 'Turn ' + E.TURN_LIMIT + ' passed. ' + (won ? 'Your base was healthier.' : 'Their base was healthier.');
+    var limit = G.state.m.turns;
+    if (reason === 'time') why = draw ? 'Turn ' + limit + ' passed with both bases level.' : 'Turn ' + limit + ' passed. ' + (won ? 'Your base was healthier.' : 'Their base was healthier.');
     else if (reason === 'resign') why = won ? 'Your opponent resigned.' : 'You resigned.';
     else if (reason === 'left') why = 'Your opponent left the game.';
     else why = won ? 'You broke the enemy base on turn ' + G.state.turnNo + '.' : 'Your base fell on turn ' + G.state.turnNo + '.';
@@ -493,7 +484,7 @@
   function startAI() {
     var mine = picks.ai, foe = segValue('pick-foe'), keys = Object.keys(F);
     if (!F[foe]) foe = keys[Math.floor(Math.random() * keys.length)];
-    var state = E.newGame({ factions: [mine, foe], fog: $('#fog-ai').checked, first: Math.random() < 0.5 ? 0 : 1 });
+    var state = E.newGame({ map: resolveMap(mapPick.ai), factions: [mine, foe], fog: $('#fog-ai').checked, first: Math.random() < 0.5 ? 0 : 1 });
     closeNet();
     startGame({ mode: 'ai', me: 0, level: segValue('pick-level') || 'normal', state: state });
   }
@@ -544,7 +535,7 @@
       }
     });
   }
-  function sendLobby() { if (net && L) net.send({ t: 'lobby', faction: picks.host, fog: $('#fog-host').checked }); }
+  function sendLobby() { if (net && L) net.send({ t: 'lobby', faction: picks.host, fog: $('#fog-host').checked, map: mapPick.host }); }
   function hostRefresh() {
     if (!L || L.role !== 'host') return;
     var g = L.guest;
@@ -563,7 +554,7 @@
     var gf = L && L.guest ? L.guest.faction : (G && G.mode === 'net' ? G.state.players[1].faction : null);
     if (!L || !L.linked || !gf) return;
     var first = G && G.mode === 'net' && G.firstWas !== undefined ? 1 - G.firstWas : (Math.random() < 0.5 ? 0 : 1);
-    var state = E.newGame({ factions: [picks.host, gf], fog: $('#fog-host').checked, first: first });
+    var state = E.newGame({ map: resolveMap(mapPick.host), factions: [picks.host, gf], fog: $('#fog-host').checked, first: first });
     net.send({ t: 'start', state: E.serialize(state) });
     startGame({ mode: 'net', me: 0, state: state });
     G.firstWas = first;
@@ -608,13 +599,14 @@
     if (!L || L.role !== 'guest') return;
     $('#join-hostf').textContent = L.host ? F[L.host.faction].name : '…';
     $('#join-fog').textContent = L.host && L.host.fog ? 'on' : 'off';
+    $('#join-map').textContent = L.host ? mapLabel(L.host.map) : '…';
     var b = $('#join-ready');
     b.textContent = L.ready ? 'Ready. Waiting for the host to start…' : 'Ready';
     b.disabled = L.ready;
   }
   function guestMsg(m) {
     if (!m || typeof m !== 'object') return;
-    if (m.t === 'lobby' && F[m.faction]) { L.host = { faction: m.faction, fog: !!m.fog }; joinRefresh(); }
+    if (m.t === 'lobby' && F[m.faction]) { L.host = { faction: m.faction, fog: !!m.fog, map: m.map }; joinRefresh(); }
     else if (m.t === 'start' || m.t === 'state') {
       var state;
       try { state = E.hydrate(m.state); } catch (e) { return; }
@@ -667,6 +659,9 @@
       html += '</div>';
     });
     $('#rules-units').innerHTML = html;
+    $('#rules-maps').innerHTML = E.MAPS.map(function (m) {
+      return '<div class="maprow">' + Board.thumb(m) + '<div><b>' + m.name + '</b><span class="c">' + m.n + ' × ' + m.n + '</span><p>' + m.blurb + ' Ends after turn ' + m.turns + '.</p></div></div>';
+    }).join('');
   }
   function drawRoster() {
     var html = '';
@@ -682,6 +677,7 @@
     if (G && G.mode === 'net') { if (net) net.send({ t: 'bye' }); store(SAVE_KEY, null); var n = net; net = null; L = null; setTimeout(function () { if (n) n.close(); }, 300); }
     if (G && G.over) store(SAVE_KEY, null);
     G = null;
+    tearDown();
     sheet('menu', false); sheet('over', false);
     show('home');
   }
@@ -689,6 +685,8 @@
   function boot(hot) {
     drawRoster(); drawRules();
     drawPicker('ai');
+    drawMaps('ai');
+    drawMaps('host', function () { sendLobby(); });
     drawPicker('host', function () { sendLobby(); });
     drawPicker('join', function () { if (L && L.role === 'guest') { L.ready = false; if (net) net.send({ t: 'pick', faction: picks.join, ready: false }); joinRefresh(); } });
     wireSeg('pick-foe', 'foe'); wireSeg('pick-level', 'level');
@@ -731,12 +729,11 @@
 
     $('#board').addEventListener('click', onBoardTap);
     $('#buildbar').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) onBuild(b.dataset.u); });
-    $('#menu-flat').onclick = function () {
-      pref('flat', !pref('flat'));
-      if (G) { G.flat = !!pref('flat'); buildBoard(); render(); }
-      sheet('menu', false);
-    };
-    $('#btn-menu').onclick = function () { $('#menu-flat').textContent = pref('flat') ? 'Switch to tilted board' : 'Switch to flat board'; $('#menu-resign').hidden = !G || G.over || (G.mode === 'net' && !(L && L.linked)); sheet('menu', true); };
+    // settings: which figures to draw
+    wireSeg('pick-figs', 'figs', function () { if (G) { buildBoard(); render(); } }, figsWanted());
+    if (!hdOK) { $('#pick-figs [data-v=hd]').disabled = true; $('#figs-note').textContent = 'This device cannot draw the animated figures, so the low-poly ones are used.'; }
+    $('#go-settings').onclick = $('#menu-settings').onclick = function () { sheet('menu', false); sheet('settings', true); };
+    $('#btn-menu').onclick = function () { $('#menu-resign').hidden = !G || G.over || (G.mode === 'net' && !(L && L.linked)); sheet('menu', true); };
     $('#menu-home').onclick = leaveGame;
     $('#menu-resign').onclick = function () {
       sheet('menu', false);
@@ -749,7 +746,7 @@
     $('#over-again').onclick = function () {
       if (!G) return;
       if (G.mode === 'ai') {
-        var s = G.state, state = E.newGame({ factions: [s.players[0].faction, s.players[1].faction], fog: s.fog, first: Math.random() < 0.5 ? 0 : 1 });
+        var s = G.state, state = E.newGame({ map: s.map, factions: [s.players[0].faction, s.players[1].faction], fog: s.fog, first: Math.random() < 0.5 ? 0 : 1 });
         startGame({ mode: 'ai', me: 0, level: G.level, state: state });
       } else if (L && L.role === 'host') hostStart();
       else if (net) { net.send({ t: 'rematch?' }); this.textContent = 'Asked. Waiting for the host…'; this.disabled = true; }
@@ -770,7 +767,9 @@
     show('home');
   }
 
-  window.miSkirmish = { state: function () { return G ? E.serialize(G.state) : null; }, me: function () { return G ? G.me : null; } }; // for debugging from the console
+  // for debugging from the console
+  window.miStarCrafty = { state: function () { return G ? E.serialize(G.state) : null; }, me: function () { return G ? G.me : null; }, view: function () { return view; }, board: function () { return board; },
+    marks: function () { return G ? G.targets.map(function (t) { return { x: t.x, y: t.y, k: t.atk ? 'atk' : 'move' }; }) : []; } };
 
   var hot = window.claude && window.claude.hot;
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});

@@ -6,7 +6,7 @@
 })(typeof self !== 'undefined' ? self : this, function (E) {
   'use strict';
 
-  var N = E.N, UNITS = E.UNITS, YIELD = E.YIELD, FIELD = E.FIELD, CRYSTALS = E.CRYSTALS;
+  var UNITS = E.UNITS;
   var WIN = 100000;
 
   var VALUE = {
@@ -24,26 +24,50 @@
   };
 
   function cheb(ax, ay, bx, by) { return Math.max(Math.abs(ax - bx), Math.abs(ay - by)); }
-  /* What a worker standing on field f is worth: roughly its next eight turns of mining. */
-  function fieldWorth(s, f) { return Math.min(s.fields[f], CRYSTALS[f].v * 8) * 0.5; }
+  /* What a worker standing on spring f is worth: roughly its next eight turns of mining. */
+  function fieldWorth(s, f) { return Math.min(s.fields[f], s.m.springs[f].v * 8) * 0.5; }
+
+  /* Walking distance between every pair of squares on a map, around rocks and up ramps.
+     Worked out once per map; 60 means there is no way through. */
+  function walk(m) {
+    if (m._walk) return m._walk;
+    var n = m.n, nn = n * n, D = new Uint8Array(nn * nn).fill(60), queue = new Int16Array(nn);
+    for (var from = 0; from < nn; from++) {
+      if (m.rock[from]) continue;
+      var head = 0, tail = 0, row = from * nn;
+      D[row + from] = 0; queue[tail++] = from;
+      while (head < tail) {
+        var q = queue[head++], x = q % n, y = (q / n) | 0, d = D[row + q] + 1;
+        for (var i = 0; i < 8; i++) {
+          var nx = x + E.DIRS.all[i][0], ny = y + E.DIRS.all[i][1];
+          if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+          var t = ny * n + nx;
+          if (m.rock[t] || D[row + t] <= d || Math.abs(m.H[t] - m.H[q]) > 1) continue;
+          D[row + t] = d; queue[tail++] = t;
+        }
+      }
+    }
+    return (m._walk = D);
+  }
 
   /* Score for one side: material, income, base health, and how well placed the pieces are. */
   function sideScore(s, p) {
+    var m = s.m, N = m.n, NN = N * N, D = walk(m);
     var pl = s.players[p], score = 0, i, u, d;
     var enemyBase = E.baseOf(s, 1 - p), myBase = E.baseOf(s, p);
-    var ex = enemyBase ? enemyBase.x : 4, ey = enemyBase ? enemyBase.y : 0;
+    var eq = enemyBase ? enemyBase.y * N + enemyBase.x : 0;
     var workers = 0, army = 0;
     // the longer the game runs, the harder the army leans on the enemy base
     var push = 0.12 + 0.4 * Math.min(1, s.turnNo / 90);
-    var mx = myBase ? myBase.x : 4, my = myBase ? myBase.y : 8, guards = 0;
+    var mx = myBase ? myBase.x : 0, my = myBase ? myBase.y : 0, guards = 0;
     score += (myBase ? myBase.hp : 0) * HP_VALUE;
     if (pl.tech) score += 4;
 
-    // banked crystals only count while there is somewhere to spawn
+    // banked mineral water only counts while there is somewhere to spawn
     var free = 0;
     if (myBase) for (i = 0; i < 8; i++) {
       var sx = myBase.x + E.DIRS.all[i][0], sy = myBase.y + E.DIRS.all[i][1];
-      if (E.inside(sx, sy) && !s.g[sy * N + sx]) free++;
+      if (sx >= 0 && sy >= 0 && sx < N && sy < N && !m.rock[sy * N + sx] && !s.g[sy * N + sx]) free++;
     }
     score += Math.min(pl.crystals, 20) * (free ? 0.5 : 0.1) + Math.min(free, 2) * 0.4;
 
@@ -51,24 +75,24 @@
       u = s.units[i];
       if (u.owner !== p || u.hp !== undefined) continue;
       d = UNITS[u.type];
-      var v = VALUE[u.type];
+      var v = VALUE[u.type], uq = u.y * N + u.x;
       if (d.role === 'worker') {
         workers++;
-        var f = FIELD[u.y * N + u.x];
+        var f = m.F[uq];
         if (f >= 0 && s.fields[f] > 0) { score += v + fieldWorth(s, f); continue; }
-        // walking: credit the best free field within reach, fading with distance
+        // walking: credit the best free spring within reach, fading with distance
         var best = 0;
-        for (var c = 0; c < CRYSTALS.length; c++) {
-          var cr = CRYSTALS[c];
-          if (s.fields[c] <= 0 || s.g[cr.y * N + cr.x]) continue;
-          var pot = fieldWorth(s, c) - 0.7 * cheb(u.x, u.y, cr.x, cr.y) - 0.3 * Math.max(0, 5 - cheb(cr.x, cr.y, ex, ey));
+        for (var c = 0; c < m.springs.length; c++) {
+          var cr = m.springs[c], cq = cr.y * N + cr.x;
+          if (s.fields[c] <= 0 || s.g[cq]) continue;
+          var pot = fieldWorth(s, c) - 0.7 * D[uq * NN + cq] - 0.3 * Math.max(0, 5 - D[cq * NN + eq]);
           if (pot > best) best = pot;
         }
         score += v + best * 0.55;
       } else {
         army++;
         if (u.shield === false) v *= 0.6;
-        score += v + push * (8 - cheb(u.x, u.y, ex, ey));
+        score += v + push * (N - 1 - Math.min(D[uq * NN + eq], 2 * N));
         // the first two pieces standing near home are worth extra: someone has to answer raids
         if (guards < 2 && cheb(u.x, u.y, mx, my) <= 2) { guards++; score += 1.6 + push * 3; }
       }
@@ -80,7 +104,7 @@
 
   /* The best capture the side to move has waiting: a cheap stand-in for one more ply of search. */
   function threat(s, p) {
-    var best = 0;
+    var best = 0, m = s.m, N = m.n;
     for (var i = 0; i < s.units.length; i++) {
       var u = s.units[i];
       if (u.owner !== p || u.hp !== undefined || UNITS[u.type].role === 'worker') continue;
@@ -90,7 +114,7 @@
         var o = s.g[t[j].y * N + t[j].x], g;
         if (o.hp !== undefined) g = o.hp <= 1 ? 400 : HP_VALUE;
         else if (o.shield) g = VALUE[o.type] * 0.25;
-        else g = VALUE[o.type] + (FIELD[o.y * N + o.x] >= 0 && UNITS[o.type].role === 'worker' ? fieldWorth(s, FIELD[o.y * N + o.x]) : 0);
+        else g = VALUE[o.type] + (m.F[o.y * N + o.x] >= 0 && UNITS[o.type].role === 'worker' ? fieldWorth(s, m.F[o.y * N + o.x]) : 0);
         if (g > best) best = g;
       }
     }
@@ -109,7 +133,7 @@
       var a = acts[i], k = 0;
       if (a.t === 'm') {
         if (a.atk) {
-          var t = s.g[a.y * N + a.x];
+          var t = s.g[a.y * s.m.n + a.x];
           k = t.hp !== undefined ? 60 : 20 + (VALUE[t.type] || 0);
         }
       } else if (a.t === 'b') k = 6 + (UNITS[a.u].cost || 0) * 0.3;
