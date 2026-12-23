@@ -51,6 +51,21 @@ phones; after that, moves travel directly between them. Each side runs the same 
 exchanges actions; the host's copy of the game wins any disagreement. The lobby prefix in `js/net.js`
 carries a number that changes with the rules, so an out-of-date copy cannot join a newer game.
 
+Joining has two steps, and the screens say which one failed. First the broker finds the lobby
+("Looking for lobby…"). Then the two phones try to reach each other directly ("Found lobby…
+Connecting to your friend…"). The second step fails on networks that block direct links between
+devices: many mobile carriers, guest Wi-Fi, offices. PeerJS's free relay is listed as a fallback in
+`peerOptions()` in `js/net.js`, but it carries no promise of working. A relay of your own (TURN) is
+the dependable fix; add it to `iceServers` there. Its credentials would be public in this repo, so
+use short-lived ones.
+
+Test switches, added to the address:
+
+| Switch | What it does |
+|---|---|
+| `?ice=relay` | Allows relayed links only. If a game still connects, the relay works from that network. |
+| `?broker=host:port` | Uses a PeerJS broker of your own (`npx peerjs --port 9000`) for testing without the public one. |
+
 To test both sides on one computer without the broker, open two tabs:
 
     http://localhost:8000/apps/mistarcrafty/?net=local

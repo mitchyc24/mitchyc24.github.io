@@ -503,22 +503,28 @@
     'offline': 'Cannot reach the lobby service. Check your connection.',
     'unsupported': 'Online play is not available here. Open the installed app or its web address in a browser.',
     'preview': 'Online play does not work inside this preview page. It needs the app on its own web address.',
-    'full': 'That lobby already has two players.'
+    'full': 'That lobby already has two players.',
+    'no-route': 'Found the lobby, but your two devices could not reach each other. Some networks block direct connections. Try again with both of you on the same Wi-Fi, or with one of you switching between Wi-Fi and mobile data.'
   };
   var FRAMED = (function () { try { return window.top !== window.self; } catch (e) { return true; } })();
-  function errText(kind) { return FRAMED && kind !== 'no-lobby' && kind !== 'full' ? ERR.preview : (ERR[kind] || ERR.offline); }
+  function errText(kind) { return FRAMED && (kind === 'unsupported' || kind === 'offline') ? ERR.preview : (ERR[kind] || ERR.offline); }
   function closeNet() { if (net) { net.close(); net = null; } L = null; }
   function setStatus(id, text, cls) { var e = $('#' + id); e.textContent = text; e.className = 'status' + (cls ? ' ' + cls : ''); }
 
   function openHost(code, resuming) {
     closeNet();
     L = { role: 'host', code: code || Net.makeCode(), linked: false, guest: null, fog: $('#fog-host').checked, tries: 0 };
-    $('#host-code').textContent = L.code;
+    $('#host-code').textContent = L.code; $('#copy-code').disabled = $('#share-code').disabled = false;
     setStatus('host-status', 'Opening the lobby…');
     hostRefresh();
     var mine = L;
     net = Net.open('host', L.code, {
       onReady: function () { if (L !== mine) return; setStatus('host-status', 'Lobby open. Waiting for a friend to join…'); },
+      onStage: function (s) {
+        if (L !== mine || L.linked) return;
+        if (s === 'knock') setStatus('host-status', 'A friend found your lobby and is connecting…');
+        else if (s === 'knock-failed') setStatus('host-status', 'A friend found your lobby, but your two devices could not reach each other. Try with both of you on the same Wi-Fi, or with one of you switching between Wi-Fi and mobile data.', 'bad');
+      },
       onConnect: function () {
         if (L !== mine) return;
         L.linked = true; sendLobby();
@@ -539,6 +545,8 @@
           return;
         }
         setStatus('host-status', errText(kind), 'bad');
+        // no lobby exists, so there is no code to hand out
+        if (kind !== 'offline' || FRAMED) { $('#host-code').textContent = '—'; $('#copy-code').disabled = $('#share-code').disabled = true; }
       }
     });
   }
@@ -576,6 +584,11 @@
     var mine = L;
     net = Net.open('guest', code, {
       onReady: function () {},
+      onStage: function (s) {
+        if (L !== mine || L.linked || (G && G.mode === 'net' && !$('#s-game').hidden)) return;
+        if (s === 'service') setStatus('join-status', 'Looking for lobby ' + code + '…');
+        else if (s === 'found') setStatus('join-status', 'Found lobby ' + code + '. Connecting to your friend…');
+      },
       onConnect: function () {
         if (L !== mine) return;
         L.linked = true;
