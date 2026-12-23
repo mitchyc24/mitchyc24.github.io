@@ -115,15 +115,16 @@
   /* ---------- game state ---------- */
   var G = null;          // the running game
   var net = null, L = null; // network session and lobby
-  var board = null, view = null, hdOK = !!(window.ViewHD && ViewHD.supported());
+  var board = null, view = null, zoomer = null, hdOK = !!(window.ViewHD && ViewHD.supported());
   var REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function startGame(cfg) {
     G = {
-      mode: cfg.mode, me: cfg.me, flip: cfg.me === 1, state: cfg.state, level: cfg.level || 'normal',
+      mode: cfg.mode, me: cfg.me, rot: 0, state: cfg.state, level: cfg.level || 'normal',
       sel: null, targets: [], build: null, inspect: null, note: '', busy: false,
       over: cfg.state.winner !== null, reveal: cfg.state.winner !== null, reason: null, lastAI: null, asked: false
     };
+    zoomer.reset();
     buildBoard();
     var mine = F[G.state.players[G.me].faction], theirs = F[G.state.players[1 - G.me].faction];
     // each side's interface colour is its faction's accent
@@ -155,18 +156,23 @@
      animated ones need the 3D library, so they take over once it has loaded. */
   function buildBoard() {
     tearDown();
-    var b = board = Board.create($('#board'), G.state.m, G.flip, onCell), game = G;
+    // the player's own base starts nearest them; G.rot adds the quarter turns they have asked for
+    var topDown = pref('view') === 'top', turns = ((G.me === 1 ? 2 : 0) + G.rot) & 3;
+    var b = board = Board.create($('#board'), G.state.m, { turns: turns, top: topDown }, onCell), game = G;
+    $('#board-area').classList.toggle('top', topDown);
+    zoomer.refresh();
     function hd() {
       try { return ViewHD.create(b, game.me); }
       catch (e) { hdOK = false; var c = $('#gl'); if (c) c.remove(); return null; }
     }
     if (figsWanted() === 'hd' && ViewHD.ready()) view = hd();
     if (!view) view = ViewLowPoly.create(b, G.me);
+    view.setSharp(zoomer.scale());
     if (figsWanted() === 'hd' && view.kind !== 'hd') ViewHD.load().then(function (ok) {
       if (!ok) { hdOK = false; return; }
       if (G !== game || board !== b || figsWanted() !== 'hd' || view.kind === 'hd') return;
       var v = hd();
-      if (v) { view.destroy(); view = v; render(); }
+      if (v) { view.destroy(); view = v; view.setSharp(zoomer.scale()); render(); }
     });
   }
 
@@ -300,6 +306,7 @@
   /* Figures overlap the squares behind them, so a tap is read as the figure or the square that was meant. */
   function onBoardTap(e) {
     if (!G || !board || e.detail === 0) return;                         // keyboard goes through board.js
+    if (zoomer.justMoved()) return;                                     // the end of a drag or pinch is not a move
     var hit = board.pick(e.clientX, e.clientY), ground = hit.x >= 0 ? [hit.x, hit.y] : null;
     var body = null, best = -1;
     (G.view || G.state).units.forEach(function (u) {                    // the figure under the finger, nearest first
@@ -729,6 +736,16 @@
 
     $('#board').addEventListener('click', onBoardTap);
     $('#buildbar').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) onBuild(b.dataset.u); });
+    // looking around: zoom and pan inside the board's frame, and quarter turns of the map
+    zoomer = Zoom.attach($('#board-wrap'), $('#board'), { max: 3, onChange: function (scale, settled) {
+      $('#zoom-out').disabled = scale <= 1; $('#zoom-in').disabled = scale >= 2.99;
+      if (settled && view) view.setSharp(scale);
+    } });
+    $('#zoom-in').onclick = function () { zoomer.step(1); };
+    $('#zoom-out').onclick = function () { zoomer.step(-1); };
+    $('#turn-map').onclick = function () { if (G) { G.rot = (G.rot + 1) & 3; buildBoard(); render(); } };
+    wireSeg('pick-view', 'view', function () { if (G) { buildBoard(); render(); } }, pref('view') === 'top' ? 'top' : 'iso');
+
     // settings: which figures to draw
     wireSeg('pick-figs', 'figs', function () { if (G) { buildBoard(); render(); } }, figsWanted());
     if (!hdOK) { $('#pick-figs [data-v=hd]').disabled = true; $('#figs-note').textContent = 'This device cannot draw the animated figures, so the low-poly ones are used.'; }

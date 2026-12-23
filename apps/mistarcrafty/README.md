@@ -21,7 +21,8 @@ http://localhost:8000/apps/mistarcrafty/. Installing and online play both need H
 | `js/engine.js` | Rules. Pure and deterministic: unit stats, costs, terrain rules and all constants are at the top |
 | `js/ai.js`, `js/ai-worker.js` | Alpha-beta AI and the worker that runs it |
 | `js/net.js` | Lobby-code multiplayer over WebRTC (PeerJS), plus a two-tab test link |
-| `js/board.js` | The ground: isometric terrain, markers, labels, and which square a tap means |
+| `js/board.js` | The ground: terrain (tilted or top-down, turned in quarter turns), markers, labels, and which square a tap means |
+| `js/zoom.js` | Pinch, wheel and button zoom with panning, as a CSS transform on the board inside its frame |
 | `js/view-hd.js` | Animated 3D figures (three.js, fetched only when this view is used) |
 | `js/view-lowpoly.js`, `js/sprites.js` | Low-poly figures: small 3D models projected once to flat-shaded SVG. Also used for icons |
 | `js/app.js` | Interface and game flow |

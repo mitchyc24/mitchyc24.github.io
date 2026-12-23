@@ -270,7 +270,8 @@
     var key = type + '-' + face + '-' + (team || 'x');
     if (cache[key]) return cache[key];
     var parts = flat(MODELS[type]()), s = SCENERY[type] ? 1 : (BASES[type] ? BASE_SCALE : UNIT_SCALE);
-    parts.forEach(function (p) { if (face === 's') p.rz(180); p.sc(s); });
+    var turn = { n: 0, e: 90, s: 180, w: 270 }[face] || 0;
+    parts.forEach(function (p) { if (turn) p.rz(turn); p.sc(s); });
     if (team) parts.push(lathe(TEAM[team], 14, [[0.5, 0], [0.5, 0.05]]).sc(BASES[type] ? 1.16 : 1).under());
     var r = draw(parts), id = 'spr-' + key;
     var shadow = type === 'rock' ? '<ellipse cx="5" cy="4" rx="44" ry="' + (44 * COS).toFixed(1) + '" fill="#000" opacity=".22"/>' : team || SCENERY[type] ? '' : '<ellipse cx="5" cy="4" rx="' + (BASES[type] ? 58 : 34) + '" ry="' + ((BASES[type] ? 58 : 34) * COS).toFixed(1) + '" fill="#000" opacity=".22"/>';
@@ -296,7 +297,7 @@
   }
 
   /* svg(type, opts) -> markup for one sprite.
-     opts.face  'n' (default) or 's': which way the figure looks
+     opts.face  'n' (default), 'e', 's' or 'w': which way the figure looks; n is away from the viewer
      opts.team  'you' or 'foe': adds the coloured base the figure stands on
      opts.fit   crop to the figure, for icons; otherwise the shared board frame is used
      opts.cls   extra class names */

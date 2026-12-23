@@ -14,7 +14,7 @@ button{cursor:pointer}
   padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px,env(safe-area-inset-left))}
 .screen{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;overflow-y:auto;padding:18px 0}
 .screen>*{flex-shrink:0}
-#s-game>.board-wrap{flex-shrink:1}
+#s-game>.board-area{flex-shrink:1}
 
 h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
 h1{font-weight:700;font-size:clamp(40px,13vw,58px);line-height:.95;letter-spacing:-.01em}
@@ -105,7 +105,8 @@ small{color:var(--muted);font-size:12px}
 #join-lobby{display:flex;flex-direction:column;gap:12px}
 
 /* ---------- game ---------- */
-#s-game{gap:8px;overflow:hidden;padding:8px 0}
+/* the game screen runs edge to edge, so the board can use the full width; its rows keep the 16px gutter */
+#s-game{gap:8px;overflow:hidden;padding:8px 16px;margin:0 -16px}
 .hud{display:flex;align-items:center;gap:12px;min-height:44px}
 .who{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
 .who b{font:600 14px var(--display);letter-spacing:.08em;text-transform:uppercase;display:block;line-height:1.1}
@@ -126,12 +127,20 @@ small{color:var(--muted);font-size:12px}
 #s-game[data-you="swarm"]{--you:var(--acc-swarm)} #s-game[data-you="vanguard"]{--you:var(--acc-vanguard)} #s-game[data-you="foundry"]{--you:var(--acc-foundry)}
 #s-game[data-foe="swarm"]{--foe:var(--acc-swarm)} #s-game[data-foe="vanguard"]{--foe:var(--acc-vanguard)} #s-game[data-foe="foundry"]{--foe:var(--acc-foundry)}
 
-/* The board. --u is one square's edge and --n the map's width in squares (set by board.js). The ground is turned
-   45 degrees and leaned back 45, which makes a diamond 1.414n wide and n tall, with 1.2u of room above for tall
-   figures, 0.6u below for the slab edge and 0.5u either side (Board.TOP, BOTTOM and SIDE). Everything is placed from --ox/--oy, the middle of the ground. */
-.board-wrap{flex:1;min-height:0;display:grid;place-items:center;container-type:size;margin:0 -16px}
-.board{position:relative;--n:9;--u:min(calc(100cqw / (var(--n) * 1.41421 + 1)),calc(100cqh / (var(--n) + 1.8)));
-  width:calc(var(--u) * (var(--n) * 1.41421 + 1));height:calc(var(--u) * (var(--n) + 1.8));--ox:50%;--oy:calc(var(--u) * (var(--n) / 2 + 1.2))}
+/* The board. --u is one square's edge. board.js sets the drawing's width and height in squares (--wu, --hu) and how
+   far down its middle is (--oyu), which differ between the tilted and top-down views and between map sizes.
+   Everything on the board is placed from --ox/--oy, the middle of the ground. */
+.board-area{flex:1;min-height:0;position:relative;margin:0 -16px;display:flex;flex-direction:column}
+.board-wrap{flex:1;min-height:0;display:grid;place-items:center;container-type:size;overflow:hidden;touch-action:none}
+.board-wrap.zoomed{cursor:grab}
+/* view controls: tucked into the empty corner beside a tilted board, in a strip above a top-down one */
+.tools{position:absolute;left:8px;top:2px;z-index:6;display:flex;flex-direction:column;gap:6px}
+.board-area.top .tools{position:static;flex-direction:row;padding:0 8px 6px}
+.tools button{width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:8px;border:1px solid var(--line);
+  background:color-mix(in srgb,var(--deck) 88%,transparent);color:var(--text)}
+.tools button:disabled{opacity:.4;cursor:default}
+.board{position:relative;--wu:13.73;--hu:10.8;--oyu:5.7;--u:min(calc(100cqw / var(--wu)),calc(100cqh / var(--hu)));
+  width:calc(var(--u) * var(--wu));height:calc(var(--u) * var(--hu));--ox:50%;--oy:calc(var(--u) * var(--oyu));transform-origin:50% 50%}
 #terrain,#gl{position:absolute;inset:0;width:100%;height:100%}
 #gl{pointer-events:none}
 .top{fill:var(--cell-a);stroke:var(--line);stroke-width:1;stroke-opacity:.5;cursor:pointer}
@@ -141,9 +150,10 @@ small{color:var(--muted);font-size:12px}
 .top:focus{outline:none}
 .top:focus-visible{stroke:var(--text);stroke-width:6;stroke-opacity:1}
 .wl{fill:var(--slab-l)} .wr{fill:var(--slab-r)}
+.cliff{stroke:var(--slab-r);stroke-width:9;stroke-linecap:round}
 .rampmark{fill:none;stroke:var(--muted);stroke-width:2.5;stroke-dasharray:8 7;opacity:.55}
 .fa{fill:var(--fog-a)} .fb{fill:var(--fog-b)}
-#fogs *,#marks *,#flashes *,.rampmark{pointer-events:none}
+#fogs *,#marks *,#flashes *,.rampmark,.cliff{pointer-events:none}
 .m-sel{fill:none;stroke:var(--you);stroke-width:7}
 .m-last{fill:var(--last)}
 .m-move{fill:var(--you);opacity:.9}

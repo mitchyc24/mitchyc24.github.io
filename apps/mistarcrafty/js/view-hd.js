@@ -1,6 +1,8 @@
 /* miStarCrafty animated figures: every piece as a smooth, lit 3D model that moves even when idle.
    Drawn with three.js on a see-through canvas laid over the board's terrain (board.js), using the same
-   camera as that drawing: turned 45 degrees, leaned back 45, no perspective. The models are built in
+   camera as that drawing, with no perspective: turned 45 degrees and leaned back 45 when tilted, or
+   straight down in the top-down view. Seen from straight above a figure is only the top of its head,
+   so there each figure is leaned back 45 degrees toward the top of the screen, like a standing token. The models are built in
    code from simple solids, so there is nothing to download but the library itself, which is only
    fetched when this view is first used. view-lowpoly.js is the lighter alternative.
 
@@ -318,16 +320,19 @@
       shared.renderer.setClearColor(0x000000, 0);
     }
     var canvas = shared.canvas, renderer = shared.renderer, k = shared.kit;
-    var host = board.host, map = board.map, n = board.n, c = (n - 1) / 2, LZ = root.Board.LEVEL_Z;
+    var host = board.host, map = board.map, n = board.n, c = (n - 1) / 2, LZ = root.Board.LEVEL_Z, top = board.top;
+    var LEAN = top ? -45 * DEG : 0, UP = top ? new T.Vector3(0, Math.SQRT1_2, -Math.SQRT1_2) : new T.Vector3(0, 1, 0), sharp = 1;
     host.insertBefore(canvas, host.querySelector('#labels'));
 
-    var scene = new T.Scene(), half = n * Math.SQRT2 / 2 + root.Board.SIDE;
-    var cam = new T.OrthographicCamera(-half, half, root.Board.TOP + n / 2, -(n / 2 + root.Board.BOTTOM), 0.1, 200);
-    cam.position.set(0.5 * 60, Math.SQRT1_2 * 60, 0.5 * 60); cam.lookAt(0, 0, 0);
+    var scene = new T.Scene(), fr = board.frame;
+    var cam = new T.OrthographicCamera(-fr.halfWidth, fr.halfWidth, fr.up, -fr.down, 0.1, 200);
+    if (top) { cam.position.set(0, 60, 0); cam.up.set(0, 0, -1); } else cam.position.set(0.5 * 60, Math.SQRT1_2 * 60, 0.5 * 60);
+    cam.lookAt(0, 0, 0);
     scene.add(new T.HemisphereLight(0xffffff, 0x6f7c92, 1.15));
     var sun = new T.DirectionalLight(0xffffff, 1.9); sun.position.set(3, 10, 6.2); scene.add(sun);
 
-    function pos(x, y, lift) { var v = board.boardXY(x, y); return new T.Vector3(v[0] - c, board.zOf(x, y) + (lift || 0), v[1] - c); }
+    function pos(x, y, lift) { var v = board.toView(x, y); return new T.Vector3(v[0] - c, board.zOf(x, y) + (lift || 0), v[1] - c); }
+    function leaned(obj, p) { var h = G(obj); h.rotation.x = LEAN; h.position.copy(p); scene.add(h); return h; }
 
     // unseen stand-ins for the ground and the cliffs, so figures behind high ground are hidden by it
     var hide = new T.MeshBasicMaterial({ colorWrite: false }), solid = new T.BoxGeometry(1, 1, 1), statics = [hide, solid];
@@ -338,14 +343,14 @@
 
     for (var q = 0; q < n * n; q++) {
       var x = q % n, y = (q / n) | 0, lv = map.H[q], p = pos(x, y);
-      if (lv > 0) { var wall = new T.Mesh(solid, hide); wall.scale.set(1, lv * LZ, 1); wall.position.set(p.x, lv * LZ / 2, p.z); wall.renderOrder = -1; scene.add(wall); }
+      if (lv > 0 && !top) { var wall = new T.Mesh(solid, hide); wall.scale.set(1, lv * LZ, 1); wall.position.set(p.x, lv * LZ / 2, p.z); wall.renderOrder = -1; scene.add(wall); }
       if (map.rock[q]) {
         var turn = (x * 7 + y * 13) % 6;
         var r = G(k.rock(STONE, 0.3, 0, 0.2, 0, 1.1, 0.8, 1, turn), k.rock(STONE, 0.17, 0.22, 0.11, 0.18, 1, 0.8, 1, turn + 2), k.rock(0x7d8897, 0.13, -0.24, 0.08, -0.1, 1, 0.8, 1.1, turn + 4));
-        r.position.copy(p); r.rotation.y = turn; scene.add(r); blob(0.44, p);
+        r.rotation.y = turn; leaned(r, p); blob(0.44, p);
       }
     }
-    var springs = map.springs.map(function (s) { return { x: s.x, y: s.y, v: s.v, kind: '', obj: null, dim: false, phase: (s.x * 3 + s.y) % 7 }; });
+    var springs = map.springs.map(function (s) { return { x: s.x, y: s.y, v: s.v, kind: '', obj: null, dim: false, phase: (s.x * 3 + s.y) % 7, holder: leaned(G(), pos(s.x, s.y)) }; });
     springs.forEach(function (s) { blob(s.v > 1 ? 0.42 : 0.3, pos(s.x, s.y).add(new T.Vector3(-0.12, 0, -0.14))); });
 
     var domeGeo = new T.SphereGeometry(0.46, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), ringGeo = new T.TorusGeometry(0.46, 0.012, 8, 48);
@@ -353,23 +358,25 @@
     statics.push(domeGeo, ringGeo, fxGeo);
 
     var units = {}, fxs = [], first = true, clock = 0, lastNow = 0, raf = 0, dead = false;
-    function homeFace(owner) { return owner === me ? 0 : Math.PI; }
+    function homeFace(owner) { return -board.faceOf(owner) * Math.PI / 2; }
     function faceTo(u, target) { var dx = target.x - u.g.position.x, dz = target.z - u.g.position.z; if (abs(dx) + abs(dz) > 0.01) u.faceTo = Math.atan2(-dx, -dz); u.faceUntil = clock + 0.9; }
 
     function addUnit(unit) {
       var model = MODELS[unit.type](k), base = !!BASES[unit.type], s = base ? BASE_SCALE : UNIT_SCALE;
       var inner = G(model.g); inner.scale.setScalar(s);
-      var g = G(inner, k.cyl(TEAM[unit.owner === me ? 'you' : 'foe'], 0.5, 0.5, 0.045, 0, 0.0225, 0));
-      if (base) g.children[1].scale.set(1.16, 1, 1.16);
-      var u = { id: unit.id, type: unit.type, owner: unit.owner, x: unit.x, y: unit.y, g: g, inner: inner, tick: model.tick, base: base,
+      // g stands on the square; lean tips the figure back in the top-down view; spin turns it to face its way
+      var spin = G(inner), lean = G(spin), disc = k.cyl(TEAM[unit.owner === me ? 'you' : 'foe'], 0.5, 0.5, 0.045, 0, 0.0225, 0), g = G(lean, disc);
+      lean.rotation.x = LEAN;
+      if (base) disc.scale.set(1.16, 1, 1.16);
+      var u = { id: unit.id, type: unit.type, owner: unit.owner, x: unit.x, y: unit.y, g: g, spin: spin, inner: inner, tick: model.tick, base: base,
         phase: (unit.id * 1.618) % 6.28, face: homeFace(unit.owner), faceTo: homeFace(unit.owner), faceUntil: 0, anim: null, shield: undefined, dome: null };
       if (unit.shield !== undefined) {
         var dm = new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.18, depthWrite: false, side: T.DoubleSide });
         var rm = new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9 });
         u.dome = new T.Mesh(domeGeo, dm); u.ring = new T.Mesh(ringGeo, rm); u.dome.scale.set(1.15, 1.75, 1.15); u.ring.scale.setScalar(1.15);
-        u.ring.rotation.x = 90 * DEG; u.ring.position.y = 0.06; g.add(u.dome, u.ring);
+        u.ring.rotation.x = 90 * DEG; u.ring.position.y = 0.06; lean.add(u.dome); g.add(u.ring);
       }
-      g.position.copy(pos(unit.x, unit.y)); g.rotation.y = u.face;
+      g.position.copy(pos(unit.x, unit.y)); spin.rotation.y = u.face;
       scene.add(g); units[unit.id] = u;
       return u;
     }
@@ -409,8 +416,8 @@
       springs.forEach(function (s, i) {
         var kind = model.fields[i] <= 0 ? 'dry' : (s.v > 1 ? 'field2' : 'field1');
         if (s.kind !== kind) {
-          if (s.obj) { scene.remove(s.obj.g); if (s.obj.mat) s.obj.mat.dispose(); }
-          s.kind = kind; s.obj = spring(k, kind); s.obj.g.position.copy(pos(s.x, s.y)); scene.add(s.obj.g);
+          if (s.obj) { s.holder.remove(s.obj.g); if (s.obj.mat) s.obj.mat.dispose(); }
+          s.kind = kind; s.obj = spring(k, kind); s.holder.add(s.obj.g);
         }
         s.dim = !!model.vis && !model.vis[s.y * n + s.x];
       });
@@ -431,14 +438,14 @@
         var lob = last.unit === 'mortar', dur = lob ? 0.5 : 0.2;
         if (a && seesFrom) {
           faceTo(a, to); a.kick = clock;
-          var from = a.g.position.clone(); from.y += (lob ? 0.75 : 0.48) * UNIT_SCALE;
+          var from = a.g.position.clone().addScaledVector(UP, (lob ? 0.75 : 0.48) * UNIT_SCALE);
           var shot = new T.Mesh(fxGeo, new T.MeshBasicMaterial({ color: 0x9fd4ff })); shot.scale.setScalar(lob ? 0.1 : 0.06); scene.add(shot);
-          fxs.push({ k: 'shot', o: shot, t0: clock + 0.08, dur: dur, from: from, to: to.clone().setY(to.y + 0.35), arc: lob ? 1.5 : 0 });
+          fxs.push({ k: 'shot', o: shot, t0: clock + 0.08, dur: dur, from: from, to: to.clone().addScaledVector(UP, 0.35), arc: lob ? 1.5 : 0 });
         }
-        burst(to.clone().setY(to.y + 0.35), hitColor, 0.5, 0.3, 0.08 + dur);
+        burst(to.clone().addScaledVector(UP, 0.35), hitColor, 0.5, 0.3, 0.08 + dur);
       } else {
         if (a && last.result !== 'kill') { faceTo(a, to); a.anim = { k: 'lunge', t0: clock, dur: 0.32, from: a.g.position.clone(), to: to }; }
-        burst(to.clone().setY(to.y + 0.3), hitColor, 0.45, 0.28, 0.14);
+        burst(to.clone().addScaledVector(UP, 0.3), hitColor, 0.45, 0.28, 0.14);
       }
     }
 
@@ -450,11 +457,11 @@
         u.tick(clock + u.phase);
         if (a) {
           f = Math.min(1, Math.max(0, (clock - a.t0) / a.dur));
-          if (a.k === 'move') { u.g.position.lerpVectors(a.from, a.to, ease(f)); u.g.position.y += a.arc * sin(Math.PI * f); }
+          if (a.k === 'move') { u.g.position.lerpVectors(a.from, a.to, ease(f)).addScaledVector(UP, a.arc * sin(Math.PI * f)); }
           else if (a.k === 'lunge') { u.g.position.lerpVectors(a.from, a.to, 0.5 * sin(Math.PI * f)); }
           else if (a.k === 'spawn') { var b = 1 + 2.2 * Math.pow(f - 1, 3) + 1.2 * Math.pow(f - 1, 2); u.inner.scale.setScalar(Math.max(0.001, s * b)); u.inner.position.y = 0.5 * (1 - f) * (1 - f); }
           else if (a.k === 'appear') u.inner.scale.setScalar(Math.max(0.001, s * f));
-          else if (a.k === 'die') { u.g.scale.setScalar(Math.max(0.001, 1 - f * f)); u.g.rotation.z = 0.5 * f; u.g.position.y -= dt * 0.5 * f; }
+          else if (a.k === 'die') { u.g.scale.setScalar(Math.max(0.001, 1 - f * f)); u.g.rotation.z = 0.5 * f; u.g.position.addScaledVector(UP, -dt * 0.5 * f); }
           else if (a.k === 'vanish') u.g.scale.setScalar(Math.max(0.001, 1 - f));
           if (f >= 1) {
             if (a.k === 'die' || a.k === 'vanish') { dropUnit(u); return; }
@@ -466,7 +473,7 @@
         // turn toward whatever it is doing, then back to face the enemy
         if (clock > u.faceUntil) u.faceTo = homeFace(u.owner);
         var d = Math.atan2(sin(u.faceTo - u.face), cos(u.faceTo - u.face));
-        u.face += d * Math.min(1, dt * 11); u.g.rotation.y = u.face;
+        u.face += d * Math.min(1, dt * 11); u.spin.rotation.y = u.face;
         // recoil after a shot
         var kick = u.kick !== undefined ? (clock - u.kick) / 0.3 : 1;
         u.inner.position.z = kick < 1 ? 0.12 * (1 - kick) * s : 0;
@@ -483,7 +490,7 @@
         var e = fxs[i], f = (clock - e.t0) / e.dur;
         if (f < 0) continue;
         e.o.visible = true;
-        if (e.k === 'shot') { e.o.position.lerpVectors(e.from, e.to, Math.min(1, f)); e.o.position.y += e.arc * sin(Math.PI * Math.min(1, f)); }
+        if (e.k === 'shot') { e.o.position.lerpVectors(e.from, e.to, Math.min(1, f)).addScaledVector(UP, e.arc * sin(Math.PI * Math.min(1, f))); }
         else { e.o.scale.setScalar(e.size * (0.25 + 0.75 * Math.min(1, f))); e.o.material.opacity = 0.9 * (1 - Math.min(1, f)); }
         if (f >= 1) { scene.remove(e.o); e.o.material.dispose(); fxs.splice(i, 1); }
       }
@@ -492,7 +499,7 @@
     function resize() {
       var w = host.clientWidth, h = host.clientHeight;
       if (!w || !h) return;
-      renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(Math.min(root.devicePixelRatio || 1, 2) * sharp, 4));   // more pixels when zoomed in, within reason
       renderer.setSize(w, h, false);
     }
     function frame(now) {
@@ -521,7 +528,10 @@
     /* For tests and screenshots: jump the animation clock forward and draw one frame. */
     function step(seconds) { update(seconds); renderer.render(scene, cam); }
 
-    return { kind: 'hd', sync: sync, effect: effect, destroy: destroy, step: step };
+    /* The board is zoomed with a CSS transform, which would blur this canvas; draw it finer to match. */
+    function setSharp(scale) { if (scale !== sharp) { sharp = scale; resize(); } }
+
+    return { kind: 'hd', sync: sync, effect: effect, destroy: destroy, step: step, setSharp: setSharp };
   }
 
   root.ViewHD = { supported: supported, load: load, ready: function () { return !!T; }, create: create };

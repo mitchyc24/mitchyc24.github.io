@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>miStarCrafty</title>
-<meta name="claude:search" content="miStarCrafty is a two-player strategy board game, like chess crossed with a real-time strategy game. You pick one of three factions and a map with rocks, ramps and high ground, mine mineral springs, build pieces and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. Isometric board in light or dark with animated 3D figures or low-poly ones: magenta Zlurg, gold Protoast, blue Errans.">
+<meta name="claude:search" content="miStarCrafty is a two-player strategy board game, like chess crossed with a real-time strategy game. You pick one of three factions and a map with rocks, ramps and high ground, mine mineral springs, build pieces and break the enemy base, against the AI or a friend through a lobby code, with optional fog of war. The board zooms, turns and can be seen tilted or top-down, in light or dark, with animated 3D figures or low-poly ones: magenta Zlurg, gold Protoast, blue Errans.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#eef2f6" media="(prefers-color-scheme: light)">
@@ -130,9 +130,17 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
       <span class="bank" id="foe-bank"></span>
       <button class="icon" id="btn-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </header>
-    <div class="board-wrap">
-      <!-- board.js draws the ground in here; view-hd.js or view-lowpoly.js adds the figures -->
-      <div class="board" id="board"></div>
+    <div class="board-area" id="board-area">
+      <div class="tools" role="group" aria-label="Board view">
+        <button type="button" id="turn-map" aria-label="Turn the map a quarter turn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" id="zoom-in" aria-label="Zoom in"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button type="button" id="zoom-out" aria-label="Zoom out" disabled><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
+      <!-- zoom.js scales and shifts the board inside this frame, which clips it -->
+      <div class="board-wrap" id="board-wrap">
+        <!-- board.js draws the ground in here; view-hd.js or view-lowpoly.js adds the figures -->
+        <div class="board" id="board"></div>
+      </div>
     </div>
     <div class="ticker" aria-live="polite"><span id="tick-turn">Your move</span><span id="tick-event"></span></div>
     <footer class="hud you">
@@ -160,6 +168,11 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
 <div class="sheet" id="sheet-settings" hidden>
   <div class="panel" role="dialog" aria-label="Settings">
     <header class="bar"><h2>Settings</h2><button class="back" data-close>Close</button></header>
+    <h3>Board view</h3>
+    <div class="seg" id="pick-view" role="group" aria-label="Board view">
+      <button data-v="iso">Tilted</button><button data-v="top">Top-down</button>
+    </div>
+    <p class="mapnote">Tilted shows cliffs as walls. Top-down is a plain grid, with cliffs drawn as heavy lines.</p>
     <h3>Figures</h3>
     <div class="seg" id="pick-figs" role="group" aria-label="Figures">
       <button data-v="hd">Animated 3D</button><button data-v="lowpoly">Low-poly</button>
@@ -203,6 +216,8 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
       <li><b>High ground</b> is drawn lighter and raised. Pieces walk up or down only over a <b>ramp</b>, which makes ramps the chokepoints. Hopralisks jump cliffs.</li>
       <li><b>Guns</b> cannot fire at or across ground higher than their own, and reach 1 square further at anything standing lower. Lobbed shells ignore cliffs.</li>
     </ul>
+    <h3>Looking around</h3>
+    <p>Pinch the board, or use + and −, to zoom; drag to move around once zoomed in. The round arrow turns the map a quarter turn. You can play at any zoom and from any side, and Settings has a top-down view.</p>
     <h3>Fog of war</h3>
     <p>With fog on, you see squares within 2 of your pieces (3 from high ground), plus any square they could move to or strike. Terrain, mineral springs and both bases are always visible.</p>
     <h3>Maps</h3>
@@ -220,6 +235,7 @@ body{background:var(--ink);color:var(--text);font:400 16px/1.45 var(--body)}
 <script src="js/ai.js"></script>
 <script src="js/net.js"></script>
 <script src="js/board.js"></script>
+<script src="js/zoom.js"></script>
 <script src="js/view-lowpoly.js"></script>
 <script src="js/view-hd.js"></script>
 <script src="js/app.js"></script>

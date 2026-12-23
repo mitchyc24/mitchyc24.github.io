@@ -1,6 +1,6 @@
 /* miStarCrafty low-poly figures: the original flat-shaded sprites (sprites.js), placed on the board as
    plain page elements. Light on the battery and works everywhere; view-hd.js is the animated alternative.
-   Both views offer the same four calls: sync, effect, destroy and step. */
+   Both views offer the same calls: sync, effect, destroy, step and setSharp. */
 (function (root) {
   'use strict';
 
@@ -30,7 +30,7 @@
         seen[unit.id] = 1;
         var p = pieces[unit.id], mine = unit.owner === me;
         if (!p) {
-          p = pieces[unit.id] = el('piece new', Sprites.svg(unit.type, { face: mine ? 'n' : 's', team: mine ? 'you' : 'foe' }));
+          p = pieces[unit.id] = el('piece new', Sprites.svg(unit.type, { face: 'nesw'[board.faceOf(unit.owner)], team: mine ? 'you' : 'foe' }));
           requestAnimationFrame(function () { requestAnimationFrame(function () { p.classList.remove('new'); }); });
         }
         board.place(p, unit.x, unit.y);
@@ -59,7 +59,7 @@
     }
 
     function destroy() { layer.remove(); fx.remove(); }
-    return { kind: 'lowpoly', sync: sync, effect: effect, destroy: destroy, step: function () {} };
+    return { kind: 'lowpoly', sync: sync, effect: effect, destroy: destroy, step: function () {}, setSharp: function () {} };
   }
 
   root.ViewLowPoly = { create: create };

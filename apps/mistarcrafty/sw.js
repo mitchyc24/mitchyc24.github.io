@@ -7,7 +7,7 @@ var VERSION = 'mistarcrafty-1';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/sprites.js', 'js/maps.js', 'js/engine.js', 'js/ai.js', 'js/ai-worker.js', 'js/net.js',
-  'js/board.js', 'js/view-lowpoly.js', 'js/view-hd.js', 'js/app.js',
+  'js/board.js', 'js/zoom.js', 'js/view-lowpoly.js', 'js/view-hd.js', 'js/app.js',
   'vendor/peerjs.min.js', 'vendor/three.module.min.js',
   'fonts/chakra-petch-latin-600-normal.woff2', 'fonts/chakra-petch-latin-700-normal.woff2',
   'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2',
