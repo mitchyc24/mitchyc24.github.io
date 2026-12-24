@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>miNicheTrivia TV</title>
-<link rel="stylesheet" href="../assets/scene.css?v=3">
+<link rel="stylesheet" href="../assets/scene.css?v=4">
 <style>
 @font-face{font-family:Bric;src:url(../assets/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box;margin:0}
@@ -72,7 +72,7 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
 <div id="app"></div><div id="net" role="status"></div>
 <script src="../config.js"></script>
 <script src="../vendor/qrcode.js"></script>
-<script src="../assets/common.js?v=3"></script>
+<script src="../assets/common.js?v=4"></script>
 <script>
 (function () {
   var M = window.MNT, h = M.h, t = M.t, app = document.getElementById('app'), net = document.getElementById('net');
@@ -98,7 +98,7 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
     if (!link) return;
     var q = qs[G.qn], open = G.phase === 'question', rev = G.phase === 'reveal';
     link.send('state', {
-      phase: G.phase, mode: G.mode, span: span, more: G.phase === 'writing' && G.qn >= 0, lang: M.lang, rounds: G.rounds, round: G.round, hostId: G.hostId, error: G.error || null, left: endsAt ? Math.max(0, endsAt - Date.now()) : 0,
+      v: M.V, phase: G.phase, mode: G.mode, span: span, more: G.phase === 'writing' && G.qn >= 0, lang: M.lang, rounds: G.rounds, round: G.round, hostId: G.hostId, error: G.error || null, left: endsAt ? Math.max(0, endsAt - Date.now()) : 0,
       players: G.players.map(function (p) { return { id: p.id, name: p.name, color: p.color, score: p.score, on: p.on, niche: G.mode === 'pairs' ? '' : p.niche, ready: p.ready, done: p.choice !== null }; }),
       q: (open || rev) && q ? {
         n: G.qn + 1, total: qs.length + G.left, topic: q.topic, by: q.to && !rev ? null : q.by, to: rev ? q.to : null, hit: rev && !!q.hit, swapped: q.swapped, color: q.color, text: q.question, options: q.options, tr: words(q, rev), key: G.round + '.' + G.qn,
@@ -137,7 +137,8 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
       }
       if (m.lang) p.lang = m.lang === 'fr' ? 'fr' : 'en';
       var fresh = !p.on; p.on = true; p.seen = Date.now(); pickHost();
-      if (fresh) draw();
+      var was = p.v; p.v = Number(m.v) || 0;
+      if (fresh || was !== p.v) draw();
       if (fresh || m.want) share();
       if (m.want && Object.keys(p.picks).length) link.send('mine', { to: id, picks: p.picks });
       return;
@@ -293,13 +294,14 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
     var rd = G.round ? t('round', { n: G.round, t: G.rounds }) : '';
     if (G.phase === 'boot') main = h('div.main', h('h1', 'miNicheTrivia'), h('p.sub', t('starting')));
     if (G.phase === 'lobby') {
+      var stale = online().filter(function (p) { return p.v < M.V; }).map(function (p) { return p.name; });
       main = h('div.main.lobby',
         h('div.l', h('h1', 'miNicheTrivia'), h('p.sub', t('tag')),
           h('div.joinbox', qr(joinUrl + '?c=' + room.code), h('div.how', h('div', t('scan') + ' ' + t('or')), h('div.url', joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')), h('div', t('code')), h('div.code', room.code)))),
         h('div.r', h('h2', G.players.length ? G.players.length + ' / ' + M.MAX : t('waitingPlayers')),
           h('div.chips', G.players.map(chip)),
           h('p.sub', G.players.length ? (online().length < M.min(G.mode) ? t('needN', { n: M.min(G.mode) }) : t('hostStarts', { h: hostName() })) : t('needN', { n: M.min(G.mode) })),
-          h('p.sub', h('b', t(G.mode)), '  ·  ' + M.rounds(G.rounds) + '  ·  ' + t('langName')), h('p.sub', t(G.mode + 'How'))));
+          h('p.sub', h('b', t(G.mode)), '  ·  ' + M.rounds(G.rounds) + '  ·  ' + t('langName')), h('p.sub', t(G.mode + 'How')), stale.length ? h('p.sub', h('b', t('refreshOn', { n: stale.join(', ') }))) : null));
     }
     if (G.phase === 'niche') {
       head = rd;
