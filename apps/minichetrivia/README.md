@@ -5,6 +5,7 @@ Party trivia on the TV: each round every player names a niche topic, and one que
 - `index.html`: phone page (join, host settings, answers)
 - `tv/index.html`: TV screen and Chromecast receiver; it runs the game
 - `config.js`: Cast application ID and public Supabase settings
+- `assets/scene.css` and `M.scene` / `M.sky` in `assets/common.js`: the Tenerife backdrop; the sky goes from day to night over a game
 - `assets/`: shared code and the Bricolage Grotesque font (SIL OFL)
 - `vendor/`: QR code library (qrcode-generator, MIT, Kazuhiko Arase)
 - `supabase/`: copy of the deployed question function and database setup
