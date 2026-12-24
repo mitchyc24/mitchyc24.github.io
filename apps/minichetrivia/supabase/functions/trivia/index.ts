@@ -1,6 +1,6 @@
 // miNicheTrivia question server.
 // POST {action:'create'}                                   -> {code, secret}
-// POST {action:'questions', code, secret, lang, both, style, level, items:[{niche, avoid[]}]} -> {questions:[...|null]}
+// POST {action:'questions', code, secret, lang, both, difficulty, items:[{niche, avoid[]}]} -> {questions:[...|null]}
 // GET  ?check=1                                            -> free health check (no question is written)
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const SECRET = (() => {
@@ -78,10 +78,19 @@ Rules:
 const CHECKER = `You check trivia questions. Answer the question yourself from the four options. Set choice to the letter of the correct option, or "unsure" if you do not know. Set sound to false if more than one option could be correct, none is, or the content is unsuitable for children; otherwise true.`;
 
 const ANGLES = ['people', 'origins or history', 'a place', 'a number or a year', 'a surprising fact', 'names or words', 'how something works or is made', 'a famous moment', 'a work, event or object', 'comparisons'];
-const LEVELS = ['easy: a casual fan knows it and others can make a good guess', 'medium: a fan knows it and others can reason their way to a guess', 'hard: a keen fan knows it, but not impossible trivia'];
-
-// Pairs mode: two people share the topic and everyone else should be guessing.
-const PAIR_LEVELS = ['insider: someone who really follows the topic knows it, an outsider can only guess', 'insider: someone who really follows the topic knows it, an outsider can only guess', 'deep insider: a devoted fan knows it, an outsider can only guess'];
+// The host's difficulty setting, 1 to 10.
+const SCALE = [
+  'very easy: almost everyone knows it, including children',
+  'easy: most people know it without following the topic',
+  'fairly easy: most adults know it or can work it out',
+  'a casual fan knows it, and others can make a good guess',
+  'medium: a fan knows it, and others can reason their way to a guess',
+  'a regular fan knows it, and others are mostly guessing',
+  'hard: a keen fan knows it, and an outsider can only guess',
+  'very hard: a devoted fan has to think, and an outsider can only guess',
+  'expert: only someone with deep knowledge of the topic knows it',
+  'as hard as possible: even an expert might hesitate, but the fact is well documented',
+];
 
 const TRANSLATION = {
   type: 'object', additionalProperties: false, required: ['topic', 'question', 'options', 'explanation'],
@@ -108,7 +117,7 @@ const clip = (s: unknown, n: number) => String(s ?? '').replace(/\s+/g, ' ').tri
 
 async function writeOne(niche: string, avoid: string[], angle: string, lang: string, difficulty: string, both: boolean) {
   let last = '';
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const q = await ask(writerPrompt(lang),
         `Topic: ${JSON.stringify(niche)}\nAngle to try, if it suits the topic: ${angle}\nDifficulty: ${difficulty}\n` +
@@ -185,8 +194,8 @@ Deno.serve(async (req) => {
       const ok = await rpc('take_questions', { p_code: clip(body.code, 4), p_secret: body.secret, p_n: items.length });
       if (ok !== 'ok') return json({ error: ok }, ok === 'no_room' ? 403 : 429);
       const lang = body.lang === 'fr' ? 'fr' : 'en';
-      const level = Math.min(2, Math.max(0, Math.floor(Number(body.level) || 0)));
-      const difficulty = (body.style === 'pairs' ? PAIR_LEVELS : LEVELS)[level];
+      const d = Math.min(10, Math.max(1, Math.round(Number(body.difficulty) || (body.style === 'pairs' ? 7 : 5))));
+      const difficulty = `${d} out of 10 (${SCALE[d - 1]})`;
       const angles = shuffle([...ANGLES]);
       const questions = await Promise.all(items.map((it: any, k: number) => writeOne(it.niche, it.avoid, angles[k], lang, difficulty, body.both === true)));
       return json({ questions });

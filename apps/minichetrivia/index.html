@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0A1030" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#8FDCEB" media="(prefers-color-scheme: light)">
 <title>miNicheTrivia</title>
-<link rel="stylesheet" href="assets/scene.css?v=4">
+<link rel="stylesheet" href="assets/scene.css?v=5">
 <style>
 @font-face{font-family:Bric;src:url(assets/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box;margin:0}
@@ -55,7 +55,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
 <body>
 <div id="app"></div>
 <script src="config.js"></script>
-<script src="assets/common.js?v=4"></script>
+<script src="assets/common.js?v=5"></script>
 <script>
 (function () {
   var M = window.MNT, h = M.h, t = M.t, app = document.getElementById('app');
@@ -64,7 +64,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
   var id = store.get('id') || Array.prototype.map.call(rnd, function (n) { return n.toString(36); }).join(''); store.set('id', id);
   M.setLang(store.get('lang') || (/^fr/i.test(navigator.language || '') ? 'fr' : 'en'));
   var name = store.get('name') || '', code = ((/[?&]c=([a-z]{4})\b/i.exec(location.search) || [])[1] || '').toUpperCase();
-  var link = null, S = null, up = false, err = '', joining = false, heard = 0, ends = 0, span = 1, editing = false, draft = '', myPick = null, shown = '', joinT, wake = null, picks = {}, pickT, pickErr = '';
+  var link = null, S = null, up = false, err = '', joining = false, heard = 0, ends = 0, span = 1, editing = false, draft = '', myPick = null, shown = '', joinT, wake = null, picks = {}, pickT, pickErr = '', settings = false;
 
   function say(ev, o) { o = o || {}; o.id = id; return link && link.send(ev, o); }
   function hello(want) { say('hello', { name: name, lang: M.lang, v: M.V, want: !!want }); }
@@ -91,7 +91,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
     var old = S; S = m; heard = Date.now(); joining = false; clearTimeout(joinT);
     ends = m.left ? Date.now() + m.left : 0; span = m.span || 1;
     if (!old || old.phase !== m.phase || old.round !== m.round || (old.q && m.q && old.q.key !== m.q.key)) {
-      editing = false; myPick = null; pickErr = '';
+      editing = false; myPick = null; pickErr = ''; settings = false;
       if (m.phase === 'question' && navigator.vibrate) try { navigator.vibrate(60); } catch (e) { /* unsupported */ }
     }
     draw();
@@ -142,6 +142,25 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
           h('input', { id: 'pk-' + p.id, maxlength: 60, autocomplete: 'off', value: picks[p.id] || '', oninput: function () { picks[p.id] = this.value; clearTimeout(pickT); pickT = setTimeout(function () { send(false); }, 700); } })];
       }), pickErr ? h('div.err', { role: 'alert' }, pickErr) : null, h('button.main', t('lock'))), bar());
   }
+  /* One setting with − and + that steps through a list of allowed values. */
+  function stepper(cmd, label, list, value, show, note) {
+    var i = list.indexOf(value);
+    if (i < 0) list.forEach(function (x, k) { if (x <= value) i = k; }); /* automatic times can fall between steps */
+    function b(id, sign, word, to) { return h('button', { id: id, type: 'button', 'aria-label': t(word, { x: label }), disabled: to === undefined, onclick: function () { say('host', { cmd: cmd, value: to }); } }, sign); }
+    return [h('label', label), h('div.step', { role: 'group', 'aria-label': label },
+      b(cmd + '-less', '−', 'less', list[i] < value ? list[i] : list[i - 1]), h('output', show), b(cmd + '-more', '+', 'more', list[i + 1])), note ? h('p.dim', note) : null];
+  }
+  function settingsScreen(n) {
+    return h('main', h('h2', t('settings')),
+      stepper('rounds', t('rounds'), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], S.rounds, String(S.rounds)),
+      S.diff ? stepper('diff', t('difficulty'), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], S.diff, String(S.diff), t('diff' + Math.ceil(S.diff / 2))) : null,
+      S.pick ? stepper('pick', t('pickTime'), M.PICKS, S.pick, M.dur(S.pick), S.pickAuto && S.mode === 'pairs' ? t('pickAuto') : null) : null,
+      S.answer ? stepper('answer', t('answerTime'), M.ANSWERS, S.answer, M.dur(S.answer), t('bonusNote')) : null,
+      h('label', t('tvLang')), langSeg(S.lang, function (l) { say('host', { cmd: 'lang', value: l }); }),
+      S.pick ? h('p.why', h('b', M.estimate(S.mode, n, S.rounds, S.pick, S.answer))) : null,
+      h('button.main', { onclick: function () { settings = false; draw(); scrollTo(0, 0); } }, t('done')),
+      S.pick ? h('button.alt', { onclick: function () { say('host', { cmd: 'defaults' }); } }, t('defaults')) : null);
+  }
   function bar() { return h('div.bar', h('i')); }
   function landing() {
     return [h('div.top', h('a.home', { href: '../../' }, 'miApps'), langSeg(M.lang, myLang)),
@@ -162,6 +181,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
     var live = castCtx && castCtx.getCurrentSession();
     return h('div.err', { role: 'status' }, t('tvOld'), live ? h('button.main', { onclick: function () { castCtx.endCurrentSession(true); leave(t('castAgain')); } }, t('tvStop')) : h('p', t('tvHow')));
   }
+  function summary() { return h('p', M.rounds(S.rounds) + (S.diff ? ', ' + t('diffN', { n: S.diff }).toLowerCase() : '') + (S.pick ? ', ' + t('toPick', { d: M.dur(S.pick) }) + ', ' + t('toAnswer', { d: M.dur(S.answer) }) : '')); }
   function hostName() { var p = S.players.filter(function (x) { return x.id === S.hostId; })[0]; return p ? p.name : ''; }
   function placeOf(me) { return M.rank(S.players).filter(function (p) { return p.id === me.id; })[0].place; }
   function board() { return h('div.board', { style: 'margin-top:16px' }, M.rank(S.players).map(function (p) { return h('div.row' + (p.on ? '' : '.off'), h('i.sw', { style: 'background:' + p.color }), h('span.nm', p.name), h('span', p.score)); })); }
@@ -169,7 +189,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
   function draw(force) {
     var me = S && S.players.filter(function (p) { return p.id === id; })[0];
     var isHost = S && S.hostId === id, stale = S && (!up || Date.now() - heard > 16000);
-    var sig = !S ? 'landing' : JSON.stringify([S.phase, S.round, S.rounds, S.lang, S.hostId, S.error, S.q && [S.q.key, S.q.answer], S.mode, S.v, S.more, M.lang, S.mode === 'pairs' && S.phase === 'niche' ? others().map(function (p) { return p.id; }) : 0, myPick, editing, stale, up, me.ready, me.done, S.phase === 'niche' || S.phase === 'question' ? 0 : S.players]);
+    var sig = !S ? 'landing' : JSON.stringify([S.phase, S.round, S.rounds, S.lang, S.hostId, S.error, S.q && [S.q.key, S.q.answer], S.mode, S.pick, S.pickAuto, S.answer, S.diff, settings, S.v, S.more, M.lang, S.mode === 'pairs' && S.phase === 'niche' ? others().map(function (p) { return p.id; }) : 0, myPick, editing, stale, up, me.ready, me.done, S.phase === 'niche' || S.phase === 'question' ? 0 : S.players]);
     if (!force && sig === shown) return;
     shown = sig;
     var body, lit = '', foc = document.activeElement && document.activeElement.id;
@@ -184,11 +204,12 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
         m = h('main', h('h2', me.name), h('div.chips', S.players.map(function (p) { return h('span.chip' + (p.on ? '' : '.off'), { style: 'background:' + p.color }, p.name + (p.id === id ? ' (' + t('you') + ')' : '')); })),
           isHost ? [h('p.dim', t('hostNote')), h('label', t('mode')),
             h('div.seg', { role: 'group', 'aria-label': t('mode') }, ['classic', 'pairs'].map(function (k) { return h('button', { type: 'button', 'aria-pressed': String((S.mode || 'classic') === k), disabled: !S.mode, onclick: function () { say('host', { cmd: 'mode', value: k }); } }, t(k)); })),
-            h('p.dim', t((S.mode || 'classic') + 'How')), h('label', t('rounds')),
-            h('div.step', h('button', { 'aria-label': '-', disabled: S.rounds <= 1, onclick: function () { say('host', { cmd: 'rounds', value: S.rounds - 1 }); } }, '−'), h('output', S.rounds), h('button', { 'aria-label': '+', disabled: S.rounds >= 10, onclick: function () { say('host', { cmd: 'rounds', value: S.rounds + 1 }); } }, '+')),
-            h('p.dim', M.estimate(S.mode, n, S.rounds)), h('label', t('tvLang')), langSeg(S.lang, function (l) { say('host', { cmd: 'lang', value: l }); }),
+            h('p.dim', t((S.mode || 'classic') + 'How')),
+            summary(), S.pick ? h('p.dim', M.estimate(S.mode, n, S.rounds, S.pick, S.answer)) : null,
+            h('button.alt', { onclick: function () { settings = true; draw(); scrollTo(0, 0); } }, t('settings')),
             h('button.main', { disabled: n < M.min(S.mode), onclick: function () { say('host', { cmd: 'start' }); } }, t('start')), n < M.min(S.mode) ? h('p.dim', t('needN', { n: M.min(S.mode) })) : null]
-            : [h('p.dim', t('waitHost', { h: hostName() })), h('p', h('b', t(S.mode || 'classic') + ', ' + M.rounds(S.rounds))), h('p.dim', t((S.mode || 'classic') + 'How'))]);
+            : [h('p.dim', t('waitHost', { h: hostName() })), h('p', h('b', t(S.mode || 'classic'))), h('p.dim', t((S.mode || 'classic') + 'How')), summary()]);
+        if (isHost && settings) m = settingsScreen(n);
       }
       if (S.phase === 'niche') {
         if (S.mode === 'pairs') m = pairsForm(me);
