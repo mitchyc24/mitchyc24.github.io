@@ -1,7 +1,7 @@
 /* Shared by the TV and the phones. Plain, older-style JavaScript on purpose: the 2015 Chromecast runs an old Chrome. */
 (function () {
   var C = window.MNT_CONFIG;
-  var M = window.MNT = { MIN: 2, MAX: 10, ANSWER_SECS: 20, NICHE_SECS: 60, NS: 'urn:x-cast:minichetrivia' };
+  var M = window.MNT = { MAX: 10, ANSWER_SECS: 20, NICHE_SECS: 60, NS: 'urn:x-cast:minichetrivia' };
 
   M.COLORS = ['#FFC83D', '#45CBE3', '#FF8A5B', '#84D68F', '#FF93C6', '#BFA8FF', '#D9E04E', '#70E3CC', '#A9C8FF', '#F0C79B']; /* mango, lagoon, papaya, palm, bougainvillea, jacaranda, lime, sea glass, sky, sand */
 
@@ -20,8 +20,10 @@
     en: {
       tag: 'Tenerife edition: your obsession, everybody’s question.', join: 'Join the game', scan: 'Scan to join', or: 'or go to', code: 'Code', yourName: 'Your name',
       go: 'Join', startTv: 'Start a game on the TV', openTv: 'Open the TV screen in this browser', castHint: 'Tap the Cast button to put the game on your TV.',
-      waitingPlayers: 'Waiting for players', needTwo: 'You need at least 2 players to start.', hostStarts: '{h} starts the game', host: 'Host', you: 'You',
-      rounds: 'Rounds', round: 'Round {n} of {t}', roundsN: '{n} rounds', roundsN1: '1 round', language: 'Language', langName: 'English', start: 'Start the game', waitHost: 'Waiting for {h} to start.',
+      waitingPlayers: 'Waiting for players', needN: 'You need at least {n} players to start.', hostStarts: '{h} starts the game', host: 'Host', you: 'You',
+      rounds: 'Rounds', round: 'Round {n} of {t}', mode: 'Game mode', classic: 'Classic', pairs: 'Pairs', classicHow: 'Everyone names a niche. Everyone answers every question.', pairsHow: 'Pick a topic for each player that only you two would know. If only you two get it right, you both earn 100 extra.',
+      estimate: '{q} questions a round, up to {m} minutes in all.', pickPairs: 'What do only you two know?', pickHelp: 'Pick a topic for each player. Shared interests work best.', pickHidden: 'Your topics stay secret until the answers come out.', pickAll: 'Add a topic for {p}.', forP: 'You and {p}',
+      whoPair: 'Which two share this one?', pairWas: '{a} picked this for {b}', pairHit: 'Only they knew it! +100 each', pairMine: '{a} + {b} for speed + 100 for your pair', writingPairs: 'One for every pair, both ways', writingMore: 'Writing more questions', switchLang: 'Passer au français', tvLang: 'Language on the TV', roundsN: '{n} rounds', roundsN1: '1 round', language: 'Language', langName: 'English', start: 'Start the game', waitHost: 'Waiting for {h} to start.',
       hostNote: 'You’re the host, so you choose the settings.', whatNiche: 'What’s your niche?', nicheHelp: 'Any topic at all. The narrower, the better.', nicheEx: 'Mount Teide, surf wax…',
       lock: 'Lock it in', keep: 'Keep “{n}”', change: 'Change it', choosing: 'choosing…', locked: 'Locked in', nicheIs: 'Your niche: {n}', waitOthers: 'Waiting for the others.',
       writing: 'Writing the questions', writingSub: 'One for each niche', q: 'Question {n} of {t}', from: '{p}’s niche', swapped: 'That topic was swapped', answered: 'Answered', secs: 's',
@@ -33,8 +35,10 @@
     fr: {
       tag: 'Édition Tenerife : ta passion, la question de tout le monde.', join: 'Rejoindre la partie', scan: 'Balaie le code pour jouer', or: 'ou va à', code: 'Code', yourName: 'Ton nom',
       go: 'Rejoindre', startTv: 'Lancer une partie sur la télé', openTv: 'Ouvrir l’écran télé dans ce navigateur', castHint: 'Touche le bouton Cast pour afficher le jeu sur ta télé.',
-      waitingPlayers: 'En attente des joueurs', needTwo: 'Il faut au moins 2 joueurs pour commencer.', hostStarts: '{h} lance la partie', host: 'Hôte', you: 'Toi',
-      rounds: 'Manches', round: 'Manche {n} de {t}', roundsN: '{n} manches', roundsN1: '1 manche', language: 'Langue', langName: 'Français', start: 'Commencer la partie', waitHost: 'On attend que {h} lance la partie.',
+      waitingPlayers: 'En attente des joueurs', needN: 'Il faut au moins {n} joueurs pour commencer.', hostStarts: '{h} lance la partie', host: 'Hôte', you: 'Toi',
+      rounds: 'Manches', round: 'Manche {n} de {t}', mode: 'Mode de jeu', classic: 'Classique', pairs: 'Duos', classicHow: 'Chacun nomme une niche. Tout le monde répond à toutes les questions.', pairsHow: 'Choisis pour chaque joueur un sujet que vous seuls connaissez. Si vous êtes les deux seuls à avoir la bonne réponse, vous gagnez chacun 100 points de plus.',
+      estimate: '{q} questions par manche, jusqu’à {m} minutes en tout.', pickPairs: 'Que savez-vous, juste vous deux?', pickHelp: 'Choisis un sujet pour chaque joueur. Les passions communes marchent le mieux.', pickHidden: 'Tes sujets restent secrets jusqu’aux réponses.', pickAll: 'Ajoute un sujet pour {p}.', forP: 'Toi et {p}',
+      whoPair: 'Quel duo partage ce sujet?', pairWas: '{a} l’a choisi pour {b}', pairHit: 'Eux seuls le savaient! +100 chacun', pairMine: '{a} + {b} pour la vitesse + 100 pour ton duo', writingPairs: 'Une par duo, dans les deux sens', writingMore: 'Rédaction d’autres questions', switchLang: 'Switch to English', tvLang: 'Langue sur la télé', roundsN: '{n} manches', roundsN1: '1 manche', language: 'Langue', langName: 'Français', start: 'Commencer la partie', waitHost: 'On attend que {h} lance la partie.',
       hostNote: 'Tu es l’hôte : c’est toi qui choisis les réglages.', whatNiche: 'C’est quoi, ta niche?', nicheHelp: 'N’importe quel sujet. Plus c’est pointu, mieux c’est.', nicheEx: 'Le Teide, la cire de surf…',
       lock: 'Confirmer', keep: 'Garder « {n} »', change: 'Changer', choosing: 'réfléchit…', locked: 'Confirmé', nicheIs: 'Ta niche : {n}', waitOthers: 'On attend les autres.',
       writing: 'Rédaction des questions', writingSub: 'Une par niche', q: 'Question {n} de {t}', from: 'La niche de {p}', swapped: 'Ce sujet a été remplacé', answered: 'Réponses', secs: 's',
@@ -51,6 +55,13 @@
     var s = T[M.lang][k];
     if (v) Object.keys(v).forEach(function (n) { s = s.split('{' + n + '}').join(v[n]); });
     return s;
+  };
+  M.min = function (mode) { return mode === 'pairs' ? 3 : 2; };
+  M.perRound = function (mode, n) { return mode === 'pairs' ? n * (n - 1) : n; };
+  M.pickSecs = function (mode, n) { return mode === 'pairs' ? Math.max(120, 20 * (n - 1)) : M.NICHE_SECS; };
+  M.estimate = function (mode, n, rounds) { /* the longest it can take: every timer runs out */
+    n = Math.max(n, M.min(mode)); var q = M.perRound(mode, n);
+    return M.t('estimate', { q: q, m: Math.ceil((rounds * (M.pickSecs(mode, n) + 6 + q * (M.ANSWER_SECS + 8.4)) + (rounds - 1) * 6.5) / 60) });
   };
   M.rounds = function (n) { return n === 1 ? M.t('roundsN1') : M.t('roundsN', { n: n }); };
 
