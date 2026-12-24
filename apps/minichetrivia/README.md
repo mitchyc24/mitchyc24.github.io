@@ -1,6 +1,11 @@
 # miNicheTrivia
 
-Party trivia on the TV: each round every player names a niche topic, and one question is written about each. Everyone answers every question. 2 to 10 players, English or French.
+Party trivia on the TV: one question is written about every topic the players choose, and everyone answers every question on their phone. Up to 10 players.
+
+- **Classic** (2 or more players): each round, every player names a niche.
+- **Pairs** (3 or more): each round, every player picks a topic for each other player that only the two of them would know. Topics stay secret, and the TV shows whose pair it was after the answer.
+
+The host picks the language on the TV. Each phone can be in English or French, and shows the question and options in its own language.
 
 - `index.html`: phone page (join, host settings, answers)
 - `tv/index.html`: TV screen and Chromecast receiver; it runs the game
@@ -17,7 +22,7 @@ Uses its own Cast app, separate from Observatory. Receiver URL to register in th
 The Anthropic API key is a Supabase Edge Function secret and never appears in this repo.
 
 ## Scoring
-100 points for a correct answer, plus 1 point for each second left (up to 20).
+100 points for a correct answer, plus 1 point for each second left (up to 20). In Pairs, the two players a topic belongs to get 100 more each if they are the only two who are right.
 
 ## Limits that protect your API credit
 500 questions per room, 1,500 questions and 300 rooms per day (UTC). They are set in the database functions `take_questions` and `open_room`.

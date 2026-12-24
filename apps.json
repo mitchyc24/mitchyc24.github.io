@@ -146,7 +146,7 @@
     {
       "id": "minichetrivia",
       "name": "miNicheTrivia",
-      "tagline": "Party trivia for the TV about whatever you’re obsessed with. Everyone names a niche each round, a question is written about each one, and the whole room answers on their phones. English or French.",
+      "tagline": "Party trivia for the TV about whatever you’re obsessed with. Name your niche, or in Pairs mode pick topics only you and one other player would know. Questions are written on the spot and the whole room answers on their phones, in English or French.",
       "path": "apps/minichetrivia/",
       "action": "Play",
       "icon": "🧠",
