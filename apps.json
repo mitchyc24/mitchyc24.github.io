@@ -142,6 +142,24 @@
       "added": "2026-12-20",
       "updated": "2026-12-23",
       "aliases": ["apps/miskirmish/"]
+    },
+    {
+      "id": "minichetrivia",
+      "name": "miNicheTrivia",
+      "tagline": "Party trivia for the TV about whatever you’re obsessed with. Everyone names a niche each round, a question is written about each one, and the whole room answers on their phones. English or French.",
+      "path": "apps/minichetrivia/",
+      "action": "Play",
+      "icon": "🧠",
+      "color": "#FFD23F",
+      "category": "Games",
+      "tags": ["trivia", "quiz", "party", "multiplayer", "ai", "niche", "chromecast", "cast", "tv", "qr", "français", "english", "jeu", "multijoueur"],
+      "platforms": ["tv", "phone", "tablet", "desktop"],
+      "status": "beta",
+      "added": "2026-12-24",
+      "updated": "2026-12-24",
+      "links": [
+        { "label": "TV screen", "href": "apps/minichetrivia/tv/" }
+      ]
     }
   ]
 }
