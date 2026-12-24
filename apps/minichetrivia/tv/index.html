@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>miNicheTrivia TV</title>
-<link rel="stylesheet" href="../assets/scene.css?v=4">
+<link rel="stylesheet" href="../assets/scene.css?v=5">
 <style>
 @font-face{font-family:Bric;src:url(../assets/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box;margin:0}
@@ -72,7 +72,7 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
 <div id="app"></div><div id="net" role="status"></div>
 <script src="../config.js"></script>
 <script src="../vendor/qrcode.js"></script>
-<script src="../assets/common.js?v=4"></script>
+<script src="../assets/common.js?v=5"></script>
 <script>
 (function () {
   var M = window.MNT, h = M.h, t = M.t, app = document.getElementById('app'), net = document.getElementById('net');
@@ -83,12 +83,13 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
   var joinUrl = location.href.split(/[?#]/)[0].replace(/tv\/(index\.html)?$/, '');
 
   /* ---------- game state: the TV is the referee ---------- */
-  var G = { phase: 'boot', mode: 'classic', rounds: 5, round: 0, qn: 0, players: [], hostId: null, asked: [], run: 0, left: 0, wait: false };
+  var G = { phase: 'boot', mode: 'classic', rounds: 5, round: 0, qn: 0, players: [], hostId: null, asked: [], run: 0, left: 0, wait: false, answer: M.ANSWER_SECS, diff: { classic: M.DIFF.classic, pairs: M.DIFF.pairs }, pick: { classic: 0, pairs: 0 } /* 0: automatic */ };
   var PLAIN = ['#F6E3BC', '#BFE6EA', '#F9C9B6', '#D5E3C0', '#DCCFEF']; /* Pairs questions: colours that belong to no player, so they give nothing away */
   var room = null, link = null, qs = [], timer = null, endsAt = 0, span = 1, shown = '';
 
   function P(id) { for (var i = 0; i < G.players.length; i++) if (G.players[i].id === id) return G.players[i]; return null; }
   function online() { return G.players.filter(function (p) { return p.on; }); }
+  function pickSecs() { return G.pick[G.mode] || M.pickSecs(G.mode, online().length); }
   function hostName() { var p = P(G.hostId); return p ? p.name : ''; }
   function after(ms, fn) { clearTimeout(timer); span = ms; endsAt = Date.now() + ms; timer = setTimeout(fn, ms); }
   function hold() { clearTimeout(timer); endsAt = 0; }
@@ -98,7 +99,7 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
     if (!link) return;
     var q = qs[G.qn], open = G.phase === 'question', rev = G.phase === 'reveal';
     link.send('state', {
-      v: M.V, phase: G.phase, mode: G.mode, span: span, more: G.phase === 'writing' && G.qn >= 0, lang: M.lang, rounds: G.rounds, round: G.round, hostId: G.hostId, error: G.error || null, left: endsAt ? Math.max(0, endsAt - Date.now()) : 0,
+      v: M.V, phase: G.phase, mode: G.mode, pick: pickSecs(), pickAuto: !G.pick[G.mode], answer: G.answer, diff: G.diff[G.mode], span: span, more: G.phase === 'writing' && G.qn >= 0, lang: M.lang, rounds: G.rounds, round: G.round, hostId: G.hostId, error: G.error || null, left: endsAt ? Math.max(0, endsAt - Date.now()) : 0,
       players: G.players.map(function (p) { return { id: p.id, name: p.name, color: p.color, score: p.score, on: p.on, niche: G.mode === 'pairs' ? '' : p.niche, ready: p.ready, done: p.choice !== null }; }),
       q: (open || rev) && q ? {
         n: G.qn + 1, total: qs.length + G.left, topic: q.topic, by: q.to && !rev ? null : q.by, to: rev ? q.to : null, hit: rev && !!q.hit, swapped: q.swapped, color: q.color, text: q.question, options: q.options, tr: words(q, rev), key: G.round + '.' + G.qn,
@@ -162,13 +163,17 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
     }
     if (ev === 'answer' && G.phase === 'question' && m.key === G.round + '.' + G.qn && p.choice === null) {
       var c = Number(m.choice); if (!(c >= 0 && c <= 3)) return;
-      p.choice = Math.floor(c); p.bonus = Math.max(0, Math.min(M.ANSWER_SECS, Math.ceil((endsAt - Date.now()) / 1000)));
+      p.choice = Math.floor(c); p.bonus = Math.max(0, Math.min(M.BONUS, Math.ceil(M.BONUS * (endsAt - Date.now()) / (G.answer * 1000))));
       draw(); share(); settle(); return;
     }
     if (ev === 'host' && id === G.hostId) {
       if (G.phase === 'lobby') {
         if (m.cmd === 'rounds') G.rounds = Math.max(1, Math.min(10, Math.floor(Number(m.value)) || 5));
         if (m.cmd === 'lang') M.setLang(m.value);
+        if (m.cmd === 'pick' && M.PICKS.indexOf(m.value) >= 0) G.pick[G.mode] = m.value;
+        if (m.cmd === 'answer' && M.ANSWERS.indexOf(m.value) >= 0) G.answer = m.value;
+        if (m.cmd === 'diff' && m.value >= 1 && m.value <= 10) G.diff[G.mode] = Math.round(m.value);
+        if (m.cmd === 'defaults') { G.diff[G.mode] = M.DIFF[G.mode]; G.pick[G.mode] = 0; G.answer = M.ANSWER_SECS; G.rounds = G.mode === 'pairs' ? 2 : 5; }
         if (m.cmd === 'mode' && (m.value === 'pairs' || m.value === 'classic') && m.value !== G.mode) { G.mode = m.value; G.rounds = G.mode === 'pairs' ? 2 : 5; }
         if (m.cmd === 'start' && online().length >= M.min(G.mode)) { G.round = 0; G.asked = []; return nextRound(); }
         draw(); share();
@@ -191,11 +196,11 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
   function nextRound() {
     G.round++; G.run++; G.qn = -1; G.error = null;
     G.players.forEach(function (p) { p.ready = false; p.choice = null; });
-    after(M.pickSecs(G.mode, online().length) * 1000, nichesDone); go('niche');
+    after(pickSecs() * 1000, nichesDone); go('niche');
   }
   function nichesDone() {
     /* Out of time: whoever didn't answer keeps last round's niche. If nobody has one, wait again. */
-    if (!jobs().length) { after(M.pickSecs(G.mode, online().length) * 1000, nichesDone); draw(); share(); return; }
+    if (!jobs().length) { after(pickSecs() * 1000, nichesDone); draw(); share(); return; }
     writeQuestions();
   }
   function mix(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
@@ -220,7 +225,7 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
       var part = list.slice(i, i + size);
       if (run !== G.run || !part.length) return;
       M.api({
-        action: 'questions', code: room.code, secret: room.secret, lang: M.lang, both: also, style: G.mode, level: G.rounds < 2 ? 0 : Math.floor((G.round - 1) / (G.rounds - 1) * 2),
+        action: 'questions', code: room.code, secret: room.secret, lang: M.lang, both: also, style: G.mode, difficulty: G.diff[G.mode],
         items: part.map(function (w) { return { niche: w.niche, avoid: G.asked.filter(function (a) { return a.niche === w.niche.toLowerCase(); }).map(function (a) { return a.q; }) }; })
       }).then(function (r) {
         if (run !== G.run) return;
@@ -259,7 +264,7 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
       after(6500, nextRound); return go('scores');
     }
     G.players.forEach(function (p) { p.choice = null; p.gain = null; p.bonus = 0; });
-    after(M.ANSWER_SECS * 1000 + 400, reveal); go('question');
+    after(G.answer * 1000 + 400, reveal); go('question');
   }
   function reveal() {
     var q = qs[G.qn], right = G.players.filter(function (p) { return p.choice === q.answer; });
@@ -301,7 +306,7 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
         h('div.r', h('h2', G.players.length ? G.players.length + ' / ' + M.MAX : t('waitingPlayers')),
           h('div.chips', G.players.map(chip)),
           h('p.sub', G.players.length ? (online().length < M.min(G.mode) ? t('needN', { n: M.min(G.mode) }) : t('hostStarts', { h: hostName() })) : t('needN', { n: M.min(G.mode) })),
-          h('p.sub', h('b', t(G.mode)), '  ·  ' + M.rounds(G.rounds) + '  ·  ' + t('langName')), h('p.sub', t(G.mode + 'How')), stale.length ? h('p.sub', h('b', t('refreshOn', { n: stale.join(', ') }))) : null));
+          h('p.sub', h('b', t(G.mode)), '  ·  ' + M.rounds(G.rounds) + '  ·  ' + t('diffN', { n: G.diff[G.mode] }) + '  ·  ' + t('langName')), h('p.sub', t('toPick', { d: M.dur(pickSecs()) }) + '  ·  ' + t('toAnswer', { d: M.dur(G.answer) })), h('p.sub', t(G.mode + 'How')), stale.length ? h('p.sub', h('b', t('refreshOn', { n: stale.join(', ') }))) : null));
     }
     if (G.phase === 'niche') {
       head = rd;
