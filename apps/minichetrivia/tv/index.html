@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>miNicheTrivia TV</title>
+<link rel="stylesheet" href="../assets/scene.css?v=2">
 <style>
 @font-face{font-family:Bric;src:url(../assets/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden}
-body{background:#231942;color:#fff;font-family:Bric,Roboto,Arial,sans-serif;font-weight:500;line-height:1.2;transition:background-color .5s,color .3s}
-body.lit{color:#1B1435}
+#scene{top:0}
+body{font-family:Bric,Roboto,Arial,sans-serif;font-weight:500;line-height:1.2;transition:background-color .5s}
 #app{position:absolute;top:0;right:0;bottom:0;left:0;padding:2.2rem 3.4rem 2rem;display:flex;flex-direction:column}
 .top{display:flex;justify-content:space-between;align-items:center;font-size:1.35rem;font-weight:600;min-height:2.4rem}
 .top .r{opacity:.85}
@@ -24,7 +25,7 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
 .qr svg{display:block;width:100%;height:100%}
 .how{margin-left:1.8rem;font-size:1.35rem}
 .url{font-weight:700;font-size:1.25rem;margin:.2rem 0 1.2rem;word-break:break-word}
-.code{font-size:4.4rem;font-weight:800;letter-spacing:.08em;line-height:1;color:#FFD23F}
+.code{font-size:4.4rem;font-weight:800;letter-spacing:.08em;line-height:1;color:var(--accent)}
 .chips{display:flex;flex-wrap:wrap;margin:1rem -.4rem 0}
 .chip{color:#1B1435;border-radius:.8rem;padding:.65rem 1.1rem;font-size:1.6rem;font-weight:700;margin:.4rem;max-width:17rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip small{font-size:1rem;font-weight:600;margin-left:.5rem}
@@ -34,10 +35,9 @@ h2{font-size:3.6rem;font-weight:800;line-height:1.05;letter-spacing:-.015em}
 .slip.few{width:calc(33.333% - 1.2rem)}
 .slip b{font-size:1.2rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slip span{font-size:1.65rem;font-weight:800;line-height:1.08;word-wrap:break-word;overflow:hidden;max-height:5.5rem}
-.slip.wait{background:transparent!important;color:#fff;border:.16rem dashed rgba(255,255,255,.45)}
+.slip.wait{background:var(--panel)!important;color:inherit;border:.16rem dashed var(--line)}
 .slip.wait span{font-weight:500;opacity:.75;font-size:1.4rem}
-.bar{height:.9rem;border-radius:.5rem;background:rgba(27,20,53,.18);overflow:hidden;margin-top:1.4rem}
-body:not(.lit) .bar{background:rgba(255,255,255,.18)}
+.bar{height:.9rem;border-radius:.5rem;background:var(--line);overflow:hidden;margin-top:1.4rem}
 .bar i{display:block;height:100%;width:100%;background:currentColor;transform-origin:0 0}
 .topic{font-size:1.9rem;font-weight:700;margin-bottom:.9rem}
 .topic em{font-style:normal;font-weight:500;opacity:.8;margin-left:.6rem}
@@ -58,7 +58,7 @@ body:not(.lit) .bar{background:rgba(255,255,255,.18)}
 .row .t{flex:1;height:2.55rem;margin:0 1.2rem}
 .row .t i{display:block;height:100%;border-radius:.6rem;min-width:.6rem}
 .row .s{width:6rem;text-align:right}
-.board{margin-top:1.6rem}
+.board{margin-top:1.6rem;background:var(--panel);border-radius:1.2rem;padding:.9rem 1.6rem}
 .main.in>*{animation:up .45s both}
 @keyframes up{from{opacity:0;transform:translateY(1.4rem)}to{opacity:1;transform:none}}
 .pulse{display:flex;margin-top:2rem}.pulse i{width:1.2rem;height:1.2rem;border-radius:50%;margin-right:.7rem;animation:p 1.2s infinite}
@@ -71,10 +71,11 @@ body:not(.lit) .bar{background:rgba(255,255,255,.18)}
 <div id="app"></div><div id="net" role="status"></div>
 <script src="../config.js"></script>
 <script src="../vendor/qrcode.js"></script>
-<script src="../assets/common.js"></script>
+<script src="../assets/common.js?v=2"></script>
 <script>
 (function () {
   var M = window.MNT, h = M.h, t = M.t, app = document.getElementById('app'), net = document.getElementById('net');
+  M.scene('0 0 1280 720');
   function size() { document.documentElement.style.fontSize = Math.min(innerWidth / 80, innerHeight / 45) + 'px'; }
   window.addEventListener('resize', size); size();
   M.setLang(/[?&]lang=fr/.test(location.search) ? 'fr' : 'en');
@@ -286,7 +287,7 @@ body:not(.lit) .bar{background:rgba(255,255,255,.18)}
       main = h('div.main', h('h1', win.length > 1 ? t('tie', { p: win.map(function (p) { return p.name; }).join(', ') }) : t('wins', { p: win.length ? win[0].name : '' })), board(), h('p.sub', t('waitAgain', { h: hostName() })));
     }
     if (key !== shown) { main.classList.add('in'); shown = key; }
-    document.body.className = lit ? 'lit' : ''; document.body.style.backgroundColor = lit;
+    document.body.className = lit ? 'lit' : M.sky(G.phase, G.round, G.rounds); document.body.style.backgroundColor = lit;
     app.innerHTML = '';
     if (G.phase !== 'boot' && G.phase !== 'lobby') app.appendChild(top(head));
     app.appendChild(main); tick();
