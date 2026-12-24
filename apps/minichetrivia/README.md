@@ -11,7 +11,7 @@ Party trivia on the TV: each round every player names a niche topic, and one que
 
 ## Chromecast
 Uses its own Cast app, separate from Observatory. Receiver URL to register in the Google Cast SDK Developer Console:
-`https://mitchyc24.github.io/apps/minichetrivia/tv/`. Then put the application ID in `config.js`.
+`https://mitchyc24.github.io/apps/minichetrivia/tv/`. The application ID, `BEA3CAA1`, is set in `config.js`.
 
 The Anthropic API key is a Supabase Edge Function secret and never appears in this repo.
 
