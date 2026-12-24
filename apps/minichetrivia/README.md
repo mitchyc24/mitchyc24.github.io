@@ -15,6 +15,9 @@ The host picks the language on the TV. Each phone can be in English or French, a
 - `vendor/`: QR code library (qrcode-generator, MIT, Kazuhiko Arase)
 - `supabase/`: copy of the deployed question function and database setup
 
+## Releasing a change
+Raise `M.V` in `assets/common.js` and the `?v=` numbers in `index.html` and `tv/index.html` together. A Chromecast keeps running the version it was started with, so phones warn when the TV is older, and the TV names any phone that needs a refresh.
+
 ## Chromecast
 Uses its own Cast app, separate from Observatory. Receiver URL to register in the Google Cast SDK Developer Console:
 `https://mitchyc24.github.io/apps/minichetrivia/tv/`. The application ID, `BEA3CAA1`, is set in `config.js`.

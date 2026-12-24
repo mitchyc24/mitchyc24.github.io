@@ -7,11 +7,12 @@
 <meta name="theme-color" content="#0A1030" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#8FDCEB" media="(prefers-color-scheme: light)">
 <title>miNicheTrivia</title>
-<link rel="stylesheet" href="assets/scene.css?v=3">
+<link rel="stylesheet" href="assets/scene.css?v=4">
 <style>
 @font-face{font-family:Bric;src:url(assets/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box;margin:0}
-#scene{height:46vh}
+#scene{height:46vh;transition:opacity .3s}
+#scene.faint{opacity:.16}
 .day .sun,.lit .sun{transform:translate(1140px,-290px)}.gold .sun{transform:translate(1140px,60px)}.night .sun{transform:translate(1140px,-290px) scale(.7)}.star{transform:translateY(-470px)}
 body{background-attachment:fixed;font:500 18px/1.35 Bric,Roboto,system-ui,sans-serif;min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent}
 #app{position:relative;max-width:480px;margin:0 auto;padding:20px 20px calc(28px + env(safe-area-inset-bottom));min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
@@ -54,7 +55,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
 <body>
 <div id="app"></div>
 <script src="config.js"></script>
-<script src="assets/common.js?v=3"></script>
+<script src="assets/common.js?v=4"></script>
 <script>
 (function () {
   var M = window.MNT, h = M.h, t = M.t, app = document.getElementById('app');
@@ -66,7 +67,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
   var link = null, S = null, up = false, err = '', joining = false, heard = 0, ends = 0, span = 1, editing = false, draft = '', myPick = null, shown = '', joinT, wake = null, picks = {}, pickT, pickErr = '';
 
   function say(ev, o) { o = o || {}; o.id = id; return link && link.send(ev, o); }
-  function hello(want) { say('hello', { name: name, lang: M.lang, want: !!want }); }
+  function hello(want) { say('hello', { name: name, lang: M.lang, v: M.V, want: !!want }); }
   function keepAwake() { if (navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then(function (w) { wake = w; }, function () { /* not allowed */ }); }
 
   function join() {
@@ -99,7 +100,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && link) { link.nudge(); hello(true); keepAwake(); } });
 
   /* ---------- Cast button: only when an app ID is set and the browser can cast ---------- */
-  var castReady = false, C = window.MNT_CONFIG;
+  var castReady = false, castCtx = null, C = window.MNT_CONFIG;
   if (C.castAppId) {
     window.__onGCastApiAvailable = function (ok) {
       if (!ok) return;
@@ -113,7 +114,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
         });
         ses.sendMessage(M.NS, { lang: M.lang });
       });
-      castReady = true; draw(true);
+      castCtx = ctx; castReady = true; draw(true);
     };
     var s = document.createElement('script'); s.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1'; document.head.appendChild(s);
   }
@@ -153,6 +154,14 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
         castReady ? h('div', { id: 'castbox' }, h('google-cast-launcher'), h('span', h('b', t('startTv')), h('br'), t('castHint'))) : null,
         h('a.btn.alt', { href: 'tv/?lang=' + M.lang, target: '_blank', rel: 'noopener' }, castReady ? t('openTv') : t('startTv')))];
   }
+  /* The TV keeps running whatever version it was started with, so say so when it and this page differ. */
+  function versions() {
+    var v = S.v || 0;
+    if (v === M.V || (S.phase !== 'lobby' && S.phase !== 'final')) return null;
+    if (v > M.V) return h('div.err', { role: 'status' }, t('phoneOld'), h('button.main', { onclick: function () { location.replace(location.pathname + '?c=' + code + '&v=' + v); } }, t('refresh')));
+    var live = castCtx && castCtx.getCurrentSession();
+    return h('div.err', { role: 'status' }, t('tvOld'), live ? h('button.main', { onclick: function () { castCtx.endCurrentSession(true); leave(t('castAgain')); } }, t('tvStop')) : h('p', t('tvHow')));
+  }
   function hostName() { var p = S.players.filter(function (x) { return x.id === S.hostId; })[0]; return p ? p.name : ''; }
   function placeOf(me) { return M.rank(S.players).filter(function (p) { return p.id === me.id; })[0].place; }
   function board() { return h('div.board', { style: 'margin-top:16px' }, M.rank(S.players).map(function (p) { return h('div.row' + (p.on ? '' : '.off'), h('i.sw', { style: 'background:' + p.color }), h('span.nm', p.name), h('span', p.score)); })); }
@@ -160,7 +169,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
   function draw(force) {
     var me = S && S.players.filter(function (p) { return p.id === id; })[0];
     var isHost = S && S.hostId === id, stale = S && (!up || Date.now() - heard > 16000);
-    var sig = !S ? 'landing' : JSON.stringify([S.phase, S.round, S.rounds, S.lang, S.hostId, S.error, S.q && [S.q.key, S.q.answer], S.mode, S.more, M.lang, S.mode === 'pairs' && S.phase === 'niche' ? others().map(function (p) { return p.id; }) : 0, myPick, editing, stale, up, me.ready, me.done, S.phase === 'niche' || S.phase === 'question' ? 0 : S.players]);
+    var sig = !S ? 'landing' : JSON.stringify([S.phase, S.round, S.rounds, S.lang, S.hostId, S.error, S.q && [S.q.key, S.q.answer], S.mode, S.v, S.more, M.lang, S.mode === 'pairs' && S.phase === 'niche' ? others().map(function (p) { return p.id; }) : 0, myPick, editing, stale, up, me.ready, me.done, S.phase === 'niche' || S.phase === 'question' ? 0 : S.players]);
     if (!force && sig === shown) return;
     shown = sig;
     var body, lit = '', foc = document.activeElement && document.activeElement.id;
@@ -174,7 +183,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
         var n = S.players.filter(function (p) { return p.on; }).length;
         m = h('main', h('h2', me.name), h('div.chips', S.players.map(function (p) { return h('span.chip' + (p.on ? '' : '.off'), { style: 'background:' + p.color }, p.name + (p.id === id ? ' (' + t('you') + ')' : '')); })),
           isHost ? [h('p.dim', t('hostNote')), h('label', t('mode')),
-            h('div.seg', { role: 'group', 'aria-label': t('mode') }, ['classic', 'pairs'].map(function (k) { return h('button', { type: 'button', 'aria-pressed': String((S.mode || 'classic') === k), onclick: function () { say('host', { cmd: 'mode', value: k }); } }, t(k)); })),
+            h('div.seg', { role: 'group', 'aria-label': t('mode') }, ['classic', 'pairs'].map(function (k) { return h('button', { type: 'button', 'aria-pressed': String((S.mode || 'classic') === k), disabled: !S.mode, onclick: function () { say('host', { cmd: 'mode', value: k }); } }, t(k)); })),
             h('p.dim', t((S.mode || 'classic') + 'How')), h('label', t('rounds')),
             h('div.step', h('button', { 'aria-label': '-', disabled: S.rounds <= 1, onclick: function () { say('host', { cmd: 'rounds', value: S.rounds - 1 }); } }, '−'), h('output', S.rounds), h('button', { 'aria-label': '+', disabled: S.rounds >= 10, onclick: function () { say('host', { cmd: 'rounds', value: S.rounds + 1 }); } }, '+')),
             h('p.dim', M.estimate(S.mode, n, S.rounds)), h('label', t('tvLang')), langSeg(S.lang, function (l) { say('host', { cmd: 'lang', value: l }); }),
@@ -202,10 +211,13 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #6B3F
       }
       if (S.phase === 'scores') m = h('main', h('h2', t('lead', { n: placeOf(me), t: S.players.length })), board());
       if (S.phase === 'final') m = h('main', h('h2', t('place', { n: placeOf(me), t: S.players.length })), board(), isHost ? h('button.main', { onclick: function () { say('host', { cmd: 'again' }); } }, t('again')) : h('p.dim', t('waitAgain', { h: hostName() })));
-      body = [h('div.top', h('span', S.round && S.phase !== 'final' && S.phase !== 'lobby' ? t('round', { n: S.round, t: S.rounds }) : code), h('div.right', h('button.link', { lang: M.lang === 'fr' ? 'en' : 'fr', 'aria-label': t('switchLang'), onclick: function () { myLang(M.lang === 'fr' ? 'en' : 'fr'); } }, M.lang === 'fr' ? 'EN' : 'FR'), tools)), stale ? h('div.err', { role: 'status' }, up ? t('tvGone') : t('lost')) : null, m];
+      body = [h('div.top', h('span', S.round && S.phase !== 'final' && S.phase !== 'lobby' ? t('round', { n: S.round, t: S.rounds }) : code), h('div.right', h('button.link', { lang: M.lang === 'fr' ? 'en' : 'fr', 'aria-label': t('switchLang'), onclick: function () { myLang(M.lang === 'fr' ? 'en' : 'fr'); } }, M.lang === 'fr' ? 'EN' : 'FR'), tools)), stale ? h('div.err', { role: 'status' }, up ? t('tvGone') : t('lost')) : versions(), m];
     }
     document.body.className = lit ? 'lit' : sky(); document.body.style.backgroundColor = lit;
     app.innerHTML = ''; app.appendChild(h('div', { style: 'display:contents' }, body));
+    /* Long screens: fade the island so text never sits on the sea or the sand. */
+    var last = app.querySelector('main'); last = last && last.lastElementChild;
+    document.getElementById('scene').className = last && last.getBoundingClientRect().bottom + window.scrollY > innerHeight * .87 ? 'faint' : '';
     if (foc) { var f = document.getElementById(foc); if (f) { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch (e) { /* n/a */ } } }
     tick();
   }
