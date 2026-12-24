@@ -322,7 +322,7 @@ body:not(.lit) .bar{background:rgba(255,255,255,.18)}
         if (e.data && e.data.lang && G.phase === 'boot') M.setLang(e.data.lang);
         tellSender(e.senderId);
       });
-      var o = new window.cast.framework.CastReceiverOptions(); o.disableIdleTimeout = true; ctx.start(o);
+      var o = new window.cast.framework.CastReceiverOptions(); o.disableIdleTimeout = true; o.skipPlayersLoad = true; ctx.start(o);
     };
     document.head.appendChild(s);
   }
