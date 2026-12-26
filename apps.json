@@ -160,6 +160,21 @@
       "links": [
         { "label": "TV screen", "href": "apps/minichetrivia/tv/" }
       ]
+    },
+    {
+      "id": "miorbit",
+      "name": "miOrbit",
+      "tagline": "A two-player game of marbles and gravity. Sling yours into orbit around a star, keep them circling to score, and knock your rival’s out. Play a bot, share one screen, or send a friend a code.",
+      "path": "apps/miorbit/",
+      "action": "Play",
+      "icon": "apps/miorbit/icon.svg",
+      "color": "#8B2C47",
+      "category": "Games",
+      "tags": ["game", "orbit", "gravity", "physics", "marbles", "slingshot", "space", "1v1", "multiplayer", "real-time", "ai", "pwa"],
+      "platforms": ["phone", "tablet", "desktop"],
+      "status": "beta",
+      "added": "2026-12-26",
+      "updated": "2026-12-26"
     }
   ]
 }
