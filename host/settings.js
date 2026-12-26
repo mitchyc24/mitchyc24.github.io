@@ -30,7 +30,7 @@
     stats: ["population", "births", "co2", "iss", "quakes", "kp", "btc"],
     theme: "auto",
     view: "epic",
-    detail: "simple",
+    detail: "full",
   };
 
   function defaults(lang) {
